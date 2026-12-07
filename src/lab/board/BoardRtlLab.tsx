@@ -17,6 +17,30 @@ import styles from './BoardRtlLab.module.css';
 const LRI = '⁦';
 const PDI = '⁩';
 
+/**
+ * Measures where each character of a token is drawn. True when the drawn order (left to right)
+ * equals the written order, i.e. the token was not scrambled by the bidi algorithm.
+ */
+function drawnInOrder(el: HTMLElement): boolean {
+  const node = el.firstChild;
+  if (!node || node.nodeType !== Node.TEXT_NODE) return false;
+  const text = node.textContent ?? '';
+  const chars: { ch: string; x: number }[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (/[⁦⁩\s]/.test(text[i]!)) continue;
+    const range = document.createRange();
+    range.setStart(node, i);
+    range.setEnd(node, i + 1);
+    chars.push({ ch: text[i]!, x: range.getBoundingClientRect().x });
+  }
+  const written = chars.map((c) => c.ch).join('');
+  const drawn = [...chars]
+    .sort((a, b) => a.x - b.x)
+    .map((c) => c.ch)
+    .join('');
+  return written === drawn;
+}
+
 /** Chess token for Hebrew text: isolated LTR element + LRI…PDI characters (lesson 3). */
 function Tok({ children, withMarks }: { children: string; withMarks: boolean }) {
   return <bdi dir="ltr">{withMarks ? LRI + children + PDI : children}</bdi>;
@@ -45,6 +69,23 @@ export default function BoardRtlLab() {
   const [moves, setMoves] = useState<string[]>([]);
   const [swipes, setSwipes] = useState({ next: 0, prev: 0 });
   const [checked, setChecked] = useState<boolean[]>(() => CHECKS.map(() => false));
+  const bidiRef = useRef<HTMLDivElement>(null);
+  const [bidiResult, setBidiResult] = useState<{ A: string; B: string } | null>(null);
+
+  useEffect(() => {
+    // Wait one frame so layout is final, then measure every token in groups A and B.
+    const id = requestAnimationFrame(() => {
+      const score = (group: string) => {
+        const tokens = [
+          ...(bidiRef.current?.querySelectorAll<HTMLElement>(`[data-group="${group}"] bdi`) ?? []),
+        ];
+        const ok = tokens.filter(drawnInOrder).length;
+        return `${ok}/${tokens.length}`;
+      };
+      setBidiResult({ A: score('A'), B: score('B') });
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   useEffect(() => {
     if (!boardRef.current) return;
@@ -81,7 +122,7 @@ export default function BoardRtlLab() {
       },
       drawable: {
         autoShapes: [
-          { orig: 'e2', dest: 'e4', brush: 'grey' },
+          { orig: 'e2', dest: 'e4', brush: 'paleGrey' },
           { orig: 'g1', dest: 'f3', brush: 'blue' },
         ],
       },
@@ -116,7 +157,10 @@ export default function BoardRtlLab() {
   const top = orientation === 'white' ? 'שחור (למעלה)' : 'לבן (למעלה)';
   const bottom = orientation === 'white' ? 'לבן (למטה)' : 'שחור (למטה)';
 
-  const results = CHECKS.map((c, i) => `${checked[i] ? '✓' : '✗'} ${c}`).join('\n');
+  const results = [
+    ...CHECKS.map((c, i) => `${checked[i] ? '✓' : '✗'} ${c}`),
+    `bidi measured: A ${bidiResult?.A ?? '?'}, B ${bidiResult?.B ?? '?'}`,
+  ].join('\n');
 
   return (
     <section className={styles.lab}>
@@ -143,21 +187,27 @@ export default function BoardRtlLab() {
       </p>
 
       <h2 className={styles.h2}>כיווניות בטקסט</h2>
-      {[false, true].map((marks) => (
-        <div key={String(marks)} className={styles.bidi}>
-          <b>{marks ? 'B' : 'A'}</b>
-          <p>
-            שיחקת <Tok withMarks={marks}>10... ?</Tok> והשארת את הפרש בלי הגנה.
-          </p>
-          <p>
-            עדיף היה <Tok withMarks={marks}>10. ♕h4</Tok> ואחריו{' '}
-            <Tok withMarks={marks}>11. ♘xf6+</Tok>.
-          </p>
-          <p>
-            ההערכה ירדה מ-<Tok withMarks={marks}>+1.4</Tok> ל-<Tok withMarks={marks}>M3</Tok> נגדך.
-          </p>
-        </div>
-      ))}
+      <div ref={bidiRef} className={styles.lab}>
+        {[false, true].map((marks) => (
+          <div key={String(marks)} className={styles.bidi} data-group={marks ? 'B' : 'A'}>
+            <b>
+              {marks ? 'B' : 'A'}
+              {bidiResult && ` · מדידה: ${bidiResult[marks ? 'B' : 'A']} תקינים`}
+            </b>
+            <p>
+              שיחקת <Tok withMarks={marks}>10... ?</Tok> והשארת את הפרש בלי הגנה.
+            </p>
+            <p>
+              עדיף היה <Tok withMarks={marks}>10. ♕h4</Tok> ואחריו{' '}
+              <Tok withMarks={marks}>11. ♘xf6+</Tok>.
+            </p>
+            <p>
+              ההערכה ירדה מ-<Tok withMarks={marks}>+1.4</Tok> ל-<Tok withMarks={marks}>M3</Tok>{' '}
+              נגדך.
+            </p>
+          </div>
+        ))}
+      </div>
 
       <h2 className={styles.h2}>בדיקה</h2>
       <ul className={styles.checks}>

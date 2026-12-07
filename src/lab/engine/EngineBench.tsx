@@ -294,6 +294,7 @@ function Summary({ report }: { report: Record<string, unknown> }) {
     const tests = value as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
     if (tests.nps) rows.push([`${key} · טעינה`, `${tests.nps.load.ms} ms`]);
     if (tests.nps) rows.push([`${key} · nps`, tests.nps.avgNps.toLocaleString('en')]);
+    if (tests.game?.memoryMB) rows.push([`${key} · זיכרון במשחק`, `${tests.game.memoryMB} MB`]);
     for (const r of tests.game?.runs ?? []) {
       rows.push([`${key} · משחק ${r.nodes / 1000}k`, `${(r.totalMs / 1000).toFixed(1)} s`]);
     }

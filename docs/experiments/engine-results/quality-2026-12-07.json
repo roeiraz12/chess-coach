@@ -1,0 +1,104 @@
+{
+ "engine": "stockfish 19.0.1 (npm), Node v24.19.0",
+ "reference": {
+  "build": "single",
+  "nodes": 100000
+ },
+ "thresholds": "Win% drop: 5 inaccuracy, 10 mistake, 15 blunder (provisional)",
+ "source": "bench game (Kasparov–Topalov 1999)",
+ "games": [
+  {
+   "plies": 87
+  }
+ ],
+ "rows": [
+  {
+   "build": "lite-single",
+   "nodes": 50000,
+   "sameBestPct": 68.2,
+   "meanAbsDeltaWinPct": 7.3,
+   "sameJudgmentPct": 94.3,
+   "errorsFoundPct": 0,
+   "falseErrors": 3,
+   "refErrors": 2,
+   "moves": 87
+  },
+  {
+   "build": "lite-single",
+   "nodes": 100000,
+   "sameBestPct": 72.7,
+   "meanAbsDeltaWinPct": 6.4,
+   "sameJudgmentPct": 96.6,
+   "errorsFoundPct": 50,
+   "falseErrors": 2,
+   "refErrors": 2,
+   "moves": 87
+  },
+  {
+   "build": "lite-single",
+   "nodes": 200000,
+   "sameBestPct": 70.5,
+   "meanAbsDeltaWinPct": 2.4,
+   "sameJudgmentPct": 97.7,
+   "errorsFoundPct": 50,
+   "falseErrors": 1,
+   "refErrors": 2,
+   "moves": 87
+  },
+  {
+   "build": "lite-single",
+   "nodes": 400000,
+   "sameBestPct": 72.7,
+   "meanAbsDeltaWinPct": 3.4,
+   "sameJudgmentPct": 94.3,
+   "errorsFoundPct": 0,
+   "falseErrors": 3,
+   "refErrors": 2,
+   "moves": 87
+  },
+  {
+   "build": "single",
+   "nodes": 50000,
+   "sameBestPct": 80.7,
+   "meanAbsDeltaWinPct": 1.5,
+   "sameJudgmentPct": 97.7,
+   "errorsFoundPct": 100,
+   "falseErrors": 1,
+   "refErrors": 2,
+   "moves": 87
+  },
+  {
+   "build": "single",
+   "nodes": 100000,
+   "sameBestPct": 100,
+   "meanAbsDeltaWinPct": 0,
+   "sameJudgmentPct": 100,
+   "errorsFoundPct": 100,
+   "falseErrors": 0,
+   "refErrors": 2,
+   "moves": 87
+  },
+  {
+   "build": "single",
+   "nodes": 200000,
+   "sameBestPct": 81.8,
+   "meanAbsDeltaWinPct": 1.2,
+   "sameJudgmentPct": 97.7,
+   "errorsFoundPct": 100,
+   "falseErrors": 1,
+   "refErrors": 2,
+   "moves": 87
+  },
+  {
+   "build": "single",
+   "nodes": 400000,
+   "sameBestPct": 78.4,
+   "meanAbsDeltaWinPct": 2.3,
+   "sameJudgmentPct": 97.7,
+   "errorsFoundPct": 50,
+   "falseErrors": 1,
+   "refErrors": 2,
+   "moves": 87
+  }
+ ]
+}

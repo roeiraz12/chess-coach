@@ -167,6 +167,7 @@ export async function runGameTiming(
 ) {
   const { client, load } = await loadEngine(s);
   const runs = [];
+  let memoryMB: number | null;
   try {
     for (const nodes of candidates) {
       runs.push(
@@ -175,10 +176,13 @@ export async function runGameTiming(
         ),
       );
     }
+    // Measured while the engine is still loaded (only works in an isolated page on Chrome).
+    progress('זיכרון…');
+    memoryMB = await measureMemoryMB();
   } finally {
     client.terminate();
   }
-  return { load, runs };
+  return { load, runs, memoryMB };
 }
 
 // --- Test 3: determinism -------------------------------------------------------------------

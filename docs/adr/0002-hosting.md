@@ -1,6 +1,6 @@
 # ADR-0002: אחסון ופריסה
 
-- **סטטוס:** התקבל (בחירת המשתמש); הפריסה עצמה ממתינה לחיבור החשבון
+- **סטטוס:** התקבל ופרוס: https://chess-coach-1hy.pages.dev
 - **תאריך:** 2026-12-07
 - **שלב:** A0
 
@@ -16,7 +16,11 @@
 
 ## החלטה
 
-Cloudflare Pages, מחובר למאגר `roeiraz12/chess-coach`. ‏Build: ‏`npm run build`, תיקייה: `dist`.
+Cloudflare Pages, פרויקט `chess-coach`, מחובר למאגר `roeiraz12/chess-coach` (ל-GitHub App יש גישה למאגר הזה בלבד). ענף ייצור: `main`. ‏Build: ‏`npm run build`, תיקייה: `dist`, משתנה סביבה `NODE_VERSION=24`.
+
+כתובת: **https://chess-coach-1hy.pages.dev** (הסיומת `-1hy` נקבעה על ידי Cloudflare כי השם `chess-coach` תפוס).
+
+נבדק בפריסה הראשונה (2026-12-07): `/` בלי COOP/COEP; ‏`/lab/mt/engine` ו-`/engine/*` עם COOP/COEP; ה-manifest בעברית עם `dir: rtl`; קובצי המנוע הקלים מוגשים כ-`application/wasm`; המלאים לא קיימים (מוחזר index.html), כמתוכנן.
 
 ## נימוק ומגבלות שנמצאו
 

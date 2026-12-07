@@ -1,0 +1,27 @@
+node_modules/
+dist/
+dev-dist/
+coverage/
+*.local
+.env
+.env.*
+!.env.example
+
+# Engine files are copied from node_modules by scripts/copy-engine.mjs
+public/engine/
+
+# Private games (opponent names) — never committed
+fixtures/private/*
+!fixtures/private/README.md
+
+# Playwright
+test-results/
+playwright-report/
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+.claude/settings.local.json

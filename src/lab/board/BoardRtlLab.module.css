@@ -1,0 +1,76 @@
+.lab {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.boardWrap {
+  /* The board is never affected by RTL (spec 5.4). */
+  direction: ltr;
+  width: 100%;
+  touch-action: none;
+}
+
+.board {
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+.player {
+  font-weight: 600;
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.buttons > button {
+  flex: 1;
+  min-height: var(--touch-target);
+  border: none;
+  border-radius: var(--radius);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--color-text-muted);
+  margin: 0;
+}
+
+.h2 {
+  font-size: 1.125rem;
+  margin: var(--space-4) 0 0;
+}
+
+.bidi {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+}
+
+.bidi p {
+  margin: var(--space-1) 0;
+}
+
+.checks {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.checks label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--touch-target);
+}
+
+.checks input {
+  width: 24px;
+  height: 24px;
+}

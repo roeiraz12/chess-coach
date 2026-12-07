@@ -1,0 +1,17 @@
+{
+  "app.name": "מאמן שחמט",
+  "nav.label": "ניווט ראשי",
+  "nav.home": "בית",
+  "nav.library": "ספרייה",
+  "nav.analysis": "ניתוח",
+  "nav.profile": "פרופיל",
+  "nav.more": "עוד",
+  "page.comingIn": "ייבנה בשלב {stage}",
+  "more.lab": "ניסויים",
+  "more.labHint": "מדידות של שלב A0",
+  "lab.title": "ניסויים",
+  "lab.engine": "מנוע",
+  "lab.board": "לוח בכיוון RTL",
+  "lab.back": "חזרה",
+  "offline.ready": "האפליקציה מוכנה לעבודה בלי רשת"
+}

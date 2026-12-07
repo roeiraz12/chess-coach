@@ -1,0 +1,28 @@
+/*
+ * Design tokens. Colors are placeholders until the look is decided (open decision in LESSONS.md).
+ * No purple anywhere (lesson 4).
+ */
+:root {
+  --color-bg: #f7f4ee;
+  --color-surface: #ffffff;
+  --color-text: #1f2421;
+  --color-text-muted: #5d6661;
+  --color-primary: #2f5d50;
+  --color-primary-contrast: #ffffff;
+  --color-border: #ddd6c8;
+
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-size-body: 1.0625rem;
+  --font-size-title: 1.5rem;
+  --font-size-nav: 0.8125rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+
+  --radius: 12px;
+  --touch-target: 48px;
+  --nav-height: 64px;
+}

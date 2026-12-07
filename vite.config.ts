@@ -1,0 +1,70 @@
+/// <reference types="vitest/config" />
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
+
+const isolationHeaders = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'require-corp',
+};
+
+// Shell is precached so the app opens offline.
+// Engine files are big, so they are cached at runtime (on first use), not precached.
+export default defineConfig({
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['icons/*.png', 'icons/icon.svg'],
+      manifest: {
+        name: 'מאמן שחמט',
+        short_name: 'מאמן שחמט',
+        description: 'ניתוח ואימון שחמט אישי',
+        lang: 'he',
+        dir: 'rtl',
+        display: 'standalone',
+        start_url: '/',
+        scope: '/',
+        background_color: '#f7f4ee',
+        theme_color: '#2f5d50',
+        icons: [
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          {
+            src: '/icons/icon-maskable-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globIgnores: ['engine/**'],
+        navigateFallback: '/index.html',
+        // The isolated lab page must come from the network: the cached index.html has no COOP/COEP.
+        navigateFallbackDenylist: [/^\/lab\/mt\//],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/engine/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'engine-v19.0.1',
+              expiration: { maxEntries: 10 },
+            },
+          },
+        ],
+      },
+    }),
+  ],
+  // Locally, every page is isolated so the multi-thread builds can be tried on this computer.
+  // In production only /lab/mt/* is (public/_headers).
+  server: { headers: isolationHeaders },
+  preview: { headers: isolationHeaders },
+  test: {
+    globals: true,
+    environment: 'jsdom',
+    setupFiles: ['./src/test-setup.ts'],
+    include: ['src/**/*.test.{ts,tsx}'],
+  },
+});

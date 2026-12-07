@@ -1,0 +1,7 @@
+dist
+dev-dist
+coverage
+public/engine
+package-lock.json
+LICENSE
+docs/experiments/engine-results

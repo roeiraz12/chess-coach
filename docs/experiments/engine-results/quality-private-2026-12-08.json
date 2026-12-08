@@ -1,0 +1,76 @@
+{
+ "engine": "stockfish 19.0.1 (npm), Node v24.19.0",
+ "reference": {
+  "build": "single",
+  "nodes": 1000000
+ },
+ "thresholds": "Win% drop: 5 inaccuracy, 10 mistake, 15 blunder (provisional)",
+ "source": "private PGN files",
+ "games": [
+  {
+   "plies": 32
+  },
+  {
+   "plies": 77
+  },
+  {
+   "plies": 83
+  },
+  {
+   "plies": 93
+  },
+  {
+   "plies": 18
+  }
+ ],
+ "rows": [
+  {
+   "build": "lite-single",
+   "nodes": 50000,
+   "secondsPerGame": 5.1,
+   "sameBestPct": 70.8,
+   "meanAbsDeltaWinPct": 2.4,
+   "sameJudgmentPct": 88.4,
+   "errorsFoundPct": 92,
+   "falseErrors": 9,
+   "refErrors": 87,
+   "moves": 303
+  },
+  {
+   "build": "lite-single",
+   "nodes": 100000,
+   "secondsPerGame": 10,
+   "sameBestPct": 72.4,
+   "meanAbsDeltaWinPct": 1.9,
+   "sameJudgmentPct": 89.8,
+   "errorsFoundPct": 95.4,
+   "falseErrors": 7,
+   "refErrors": 87,
+   "moves": 303
+  },
+  {
+   "build": "lite-single",
+   "nodes": 200000,
+   "secondsPerGame": 22.5,
+   "sameBestPct": 73.4,
+   "meanAbsDeltaWinPct": 1.7,
+   "sameJudgmentPct": 89.1,
+   "errorsFoundPct": 94.3,
+   "falseErrors": 11,
+   "refErrors": 87,
+   "moves": 303
+  },
+  {
+   "build": "lite-single",
+   "nodes": 400000,
+   "secondsPerGame": 43.3,
+   "sameBestPct": 77.6,
+   "meanAbsDeltaWinPct": 1.6,
+   "sameJudgmentPct": 92.4,
+   "errorsFoundPct": 97.7,
+   "falseErrors": 6,
+   "refErrors": 87,
+   "moves": 303
+  }
+ ]
+}

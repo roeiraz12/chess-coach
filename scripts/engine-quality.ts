@@ -1,6 +1,6 @@
 // Quality vs. nodes: how close is the lite engine at N nodes to a strong reference?
 //
-//   node scripts/engine-quality.ts [--ref-nodes 2000000] [--max-games 5] [file.pgn ...]
+//   node scripts/engine-quality.ts [--ref-nodes 2000000] [--max-games 5] [--builds lite-single,single] [file.pgn ...]
 //
 // With no PGN files it uses the bench game. The reference is the full single-thread build.
 // For every position we compare the best move and the evaluation (as Win%), and for every move
@@ -32,6 +32,8 @@ const flag = (name: string, fallback: number) => {
 };
 const refNodes = flag('--ref-nodes', 2_000_000);
 const maxGames = flag('--max-games', 5);
+const buildsArg = args.indexOf('--builds');
+const builds = buildsArg >= 0 ? args[buildsArg + 1]!.split(',') : ['lite-single', 'single'];
 const files = args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'));
 
 const games: GamePositions[] = (
@@ -75,7 +77,11 @@ async function engineFor(kind: string): Promise<UciClient> {
   return client;
 }
 
-async function evaluateAll(kind: string, nodes: number, label: string): Promise<PositionEval[][]> {
+async function evaluateAll(
+  kind: string,
+  nodes: number,
+  label: string,
+): Promise<{ evals: PositionEval[][]; seconds: number }> {
   const client = await engineFor(kind);
   const out: PositionEval[][] = [];
   const t0 = performance.now();
@@ -93,8 +99,9 @@ async function evaluateAll(kind: string, nodes: number, label: string): Promise<
     out.push(evals);
     process.stdout.write(`  ${label}: game ${g + 1}/${games.length}\r`);
   }
-  console.log(`  ${label}: ${((performance.now() - t0) / 1000).toFixed(0)} s            `);
-  return out;
+  const seconds = (performance.now() - t0) / 1000;
+  console.log(`  ${label}: ${seconds.toFixed(0)} s            `);
+  return { evals: out, seconds };
 }
 
 type Judgment = 'ok' | 'inaccuracy' | 'mistake' | 'blunder';
@@ -149,19 +156,27 @@ function compare(ref: PositionEval[][], test: PositionEval[][]) {
 }
 
 console.log(`Games: ${games.length}, positions: ${games.reduce((s, g) => s + g.fens.length, 0)}`);
-const reference = await evaluateAll('single', refNodes, `reference full ${refNodes / 1e6}M`);
+const { evals: reference } = await evaluateAll(
+  'single',
+  refNodes,
+  `reference full ${refNodes / 1e6}M`,
+);
 const rows: Record<string, unknown>[] = [];
-for (const kind of ['lite-single', 'single']) {
+for (const kind of builds) {
   for (const nodes of FAST_CANDIDATES) {
-    const test = await evaluateAll(kind, nodes, `${kind} ${nodes / 1000}k`);
-    rows.push({ build: kind, nodes, ...compare(reference, test) });
+    const { evals, seconds } = await evaluateAll(kind, nodes, `${kind} ${nodes / 1000}k`);
+    const secondsPerGame = Math.round((10 * seconds) / games.length) / 10;
+    rows.push({ build: kind, nodes, secondsPerGame, ...compare(reference, evals) });
   }
 }
 
 console.table(rows);
 const outDir = join(root, 'docs', 'experiments', 'engine-results');
 mkdirSync(outDir, { recursive: true });
-const outFile = join(outDir, `quality-${new Date().toISOString().slice(0, 10)}.json`);
+const outFile = join(
+  outDir,
+  `quality-${files.length ? 'private' : 'bench'}-${new Date().toISOString().slice(0, 10)}.json`,
+);
 writeFileSync(
   outFile,
   JSON.stringify(

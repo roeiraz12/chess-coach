@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
@@ -24,7 +25,6 @@ describe('app shell', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('בית');
     await userEvent.click(screen.getByRole('link', { name: /ספרייה/ }));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('ספרייה');
-    expect(screen.getByText('ייבנה בשלב A1')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /ספרייה/ })).toHaveAttribute('aria-current', 'page');
   });
 

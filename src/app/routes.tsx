@@ -4,6 +4,7 @@ import { AppShell } from './AppShell';
 import { StagePage } from '../pages/StagePage';
 import { MorePage } from '../pages/MorePage';
 import { SettingsPage } from '../pages/settings/SettingsPage';
+import { LibraryPage } from '../pages/library/LibraryPage';
 import { ImportPage } from '../pages/import/ImportPage';
 import { ImportWizard } from '../pages/import/ImportWizard';
 
@@ -19,7 +20,7 @@ export function AppRoutes() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<StagePage title="nav.home" stage="A6" />} />
-        <Route path="library" element={<StagePage title="nav.library" stage="A1" />} />
+        <Route path="library" element={<LibraryPage />} />
         <Route path="import" element={<ImportPage />} />
         <Route path="import/many" element={<ImportWizard />} />
         {/* The game screen is A1 task 8. */}

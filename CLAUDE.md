@@ -5,8 +5,8 @@ the owner is learning frontend by building it.
 
 ## Sources of truth
 
-- Spec: `C:\Users\PC\Desktop\שחמט מוקאפ\Chess_Coach_PWA_Spec_for_Claude_Code.md` (v1.2).
-- Decisions from the mockup: `C:\Users\PC\Desktop\שחמט מוקאפ\prototype\LESSONS.md`.
+- Spec: `C:\Users\PC\Desktop\פרוייקטים אישיים\שחמט מוקאפ\Chess_Coach_PWA_Spec_for_Claude_Code.md` (v1.2).
+- Decisions from the mockup: `C:\Users\PC\Desktop\פרוייקטים אישיים\שחמט מוקאפ\prototype\LESSONS.md`.
   **When a lesson and the spec disagree, the decided lesson wins.**
 - The `שחמט מוקאפ` folder is read-only. Never write there. Never copy code from the mockup.
 - Progress and open issues: `IMPLEMENTATION_PLAN.md`. Decisions: `docs/adr/`.

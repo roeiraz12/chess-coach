@@ -36,7 +36,9 @@ describe('import one game', () => {
     renderAt('/import');
     await paste('הדבק כאן PGN של משחק', read('chesscom-single.pgn'));
     await userEvent.click(screen.getByRole('button', { name: 'ייבא' }));
-    expect(await screen.findByRole('heading', { name: 'משחק' })).toBeInTheDocument();
+    // The game screen opens: the player rows show both names.
+    // The game screen is a lazy chunk (chessground): allow time for it to load.
+    expect(await screen.findByText('opponent_one', {}, { timeout: 5000 })).toBeInTheDocument();
     const [game] = await liveGames();
     expect(game!.userColor).toBe('white');
   });

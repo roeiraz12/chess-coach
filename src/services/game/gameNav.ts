@@ -1,0 +1,104 @@
+import type { GameTree, TreeNode } from '../pgn/tree';
+import { playUserMove } from './position';
+
+/**
+ * Where the user is in a game, and their own variation (lesson 10).
+ *
+ * The free variation is a straight line of moves that starts at a node of the game (`fromId`).
+ * It lives only here, in memory: leaving the game throws it away.
+ */
+export interface NavState {
+  tree: GameTree;
+  chess960: boolean;
+  cursor: string;
+  free: { fromId: string; nodes: TreeNode[] } | null;
+}
+
+export type NavAction =
+  | { type: 'first' }
+  | { type: 'prev' }
+  | { type: 'next' }
+  | { type: 'last' }
+  | { type: 'goto'; id: string }
+  | { type: 'move'; from: string; to: string }
+  | { type: 'backToMain' };
+
+export function initialNav(tree: GameTree, chess960: boolean): NavState {
+  return { tree, chess960, cursor: tree.rootId, free: null };
+}
+
+export function nodeOf(s: NavState, id: string): TreeNode | undefined {
+  return s.tree.nodes[id] ?? s.free?.nodes.find((n) => n.id === id);
+}
+
+export const currentNode = (s: NavState): TreeNode => nodeOf(s, s.cursor)!;
+
+const freeIndex = (s: NavState) => s.free?.nodes.findIndex((n) => n.id === s.cursor) ?? -1;
+
+/** The move that follows in the line being shown (null at the end). */
+export function nextNode(s: NavState): TreeNode | null {
+  const i = freeIndex(s);
+  if (i >= 0) return s.free!.nodes[i + 1] ?? null;
+  const next = currentNode(s).children[0];
+  return next ? s.tree.nodes[next]! : null;
+}
+
+/** From the root to the cursor, through the free variation when inside it. */
+export function pathToCursor(s: NavState): TreeNode[] {
+  const i = freeIndex(s);
+  const end = i >= 0 ? s.free!.fromId : s.cursor;
+  const path: TreeNode[] = [];
+  for (let n = s.tree.nodes[end]; n; n = n.parentId ? s.tree.nodes[n.parentId] : undefined) {
+    path.unshift(n);
+  }
+  return i >= 0 ? [...path, ...s.free!.nodes.slice(0, i + 1)] : path;
+}
+
+export function navReducer(s: NavState, a: NavAction): NavState {
+  switch (a.type) {
+    case 'first':
+      return { ...s, cursor: s.tree.rootId };
+    case 'next': {
+      const next = nextNode(s);
+      return next ? { ...s, cursor: next.id } : s;
+    }
+    case 'prev': {
+      const i = freeIndex(s);
+      if (i > 0) return { ...s, cursor: s.free!.nodes[i - 1]!.id };
+      if (i === 0) return { ...s, cursor: s.free!.fromId };
+      return { ...s, cursor: currentNode(s).parentId ?? s.cursor };
+    }
+    case 'last': {
+      let state = s;
+      for (let next = nextNode(state); next; next = nextNode(state)) {
+        state = { ...state, cursor: next.id };
+      }
+      return state;
+    }
+    case 'goto':
+      return nodeOf(s, a.id) ? { ...s, cursor: a.id } : s;
+    case 'backToMain':
+      return s.free ? { ...s, cursor: s.free.fromId, free: null } : s;
+    case 'move':
+      return playMove(s, a.from, a.to);
+  }
+}
+
+function playMove(s: NavState, from: string, to: string): NavState {
+  const here = currentNode(s);
+  const node = playUserMove(here, from, to, s.chess960, `free-${here.ply + 1}`);
+  if (!node) return s;
+
+  const i = freeIndex(s);
+  if (i >= 0) {
+    // Inside the free variation: the same move goes forward, another one replaces the rest.
+    const nodes = s.free!.nodes;
+    if (nodes[i + 1]?.uci === node.uci) return { ...s, cursor: nodes[i + 1]!.id };
+    return { ...s, cursor: node.id, free: { ...s.free!, nodes: [...nodes.slice(0, i + 1), node] } };
+  }
+
+  // In the game: a move that is in the PGN (main line or variation) just goes there.
+  const existing = here.children.map((id) => s.tree.nodes[id]!).find((c) => c.uci === node.uci);
+  if (existing) return { ...s, cursor: existing.id };
+  return { ...s, cursor: node.id, free: { fromId: here.id, nodes: [node] } };
+}

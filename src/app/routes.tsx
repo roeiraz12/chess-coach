@@ -7,11 +7,16 @@ import { SettingsPage } from '../pages/settings/SettingsPage';
 import { LibraryPage } from '../pages/library/LibraryPage';
 import { ImportPage } from '../pages/import/ImportPage';
 import { ImportWizard } from '../pages/import/ImportWizard';
+import { AnalysisPage } from '../pages/AnalysisPage';
 
 // Lab pages load the board and engine code, so they are split out of the main bundle.
 const LabIndex = lazy(() => import('../lab/LabIndex'));
 const EngineBench = lazy(() => import('../lab/engine/EngineBench'));
 const BoardRtlLab = lazy(() => import('../lab/board/BoardRtlLab'));
+// The game screen loads the board (chessground): split out too.
+const GamePage = lazy(() =>
+  import('../pages/game/GamePage').then((m) => ({ default: m.GamePage })),
+);
 
 const lazyPage = (node: ReactNode) => <Suspense fallback={null}>{node}</Suspense>;
 
@@ -23,9 +28,8 @@ export function AppRoutes() {
         <Route path="library" element={<LibraryPage />} />
         <Route path="import" element={<ImportPage />} />
         <Route path="import/many" element={<ImportWizard />} />
-        {/* The game screen is A1 task 8. */}
-        <Route path="game/:id" element={<StagePage title="game.title" stage="A1" />} />
-        <Route path="analysis" element={<StagePage title="nav.analysis" stage="A2" />} />
+        <Route path="game/:id" element={lazyPage(<GamePage />)} />
+        <Route path="analysis" element={<AnalysisPage />} />
         <Route path="profile" element={<StagePage title="nav.profile" stage="A6" />} />
         <Route path="more" element={<MorePage />} />
         <Route path="more/settings" element={<SettingsPage />} />

@@ -34,13 +34,14 @@ export type ParsedGame =
     }
   | { ok: false; index: number; headers: Record<string, string>; error: ParseError };
 
-const moveNumber = (pos: Position) => `${pos.fullmoves}${pos.turn === 'white' ? '.' : '...'}`;
+export const moveNumber = (pos: Position) =>
+  `${pos.fullmoves}${pos.turn === 'white' ? '.' : '...'}`;
 
 /**
  * UCI as engines and chessground expect it in a standard game: castling is the king's two-square
  * move (e1g1), not chessops' king-onto-rook form (e1h1), which is kept for Chess960.
  */
-function standardUci(pos: Position, move: NormalMove, chess960: boolean): string {
+export function standardUci(pos: Position, move: NormalMove, chess960: boolean): string {
   const side = castlingSide(pos, move);
   if (!side || chess960) return makeUci(move);
   const rank = move.from - squareFile(move.from);

@@ -82,7 +82,6 @@
   "speed.classical": "קלאסי",
   "speed.daily": "יומי",
   "speed.unknown": "לא ידוע",
-  "game.title": "משחק",
   "library.count": "{count} משחקים",
   "library.import": "ייבוא",
   "library.search": "חיפוש יריב",
@@ -114,5 +113,17 @@
   "library.excluded.too-short": "מוחרג: קצר",
   "library.excluded.filtered": "מוחרג: מחוץ לסינון",
   "library.colorWhite": "שיחקת בלבן",
-  "library.colorBlack": "שיחקת בשחור"
+  "library.colorBlack": "שיחקת בשחור",
+  "nav.first": "התחלה",
+  "nav.prev": "הקודם",
+  "nav.next": "הבא",
+  "nav.last": "סוף",
+  "nav.flip": "הפוך",
+  "game.yourVariation": "וריאציה שלך",
+  "game.backToMain": "חזרה לקו הראשי",
+  "game.notFound": "המשחק לא נמצא",
+  "game.toLibrary": "לספרייה",
+  "game.cannotRead": "לא הצלחנו לקרוא את המשחק",
+  "analysis.empty": "עוד לא נפתח משחק",
+  "analysis.emptyHint": "פותחים משחק מהספרייה, והוא יופיע כאן"
 }

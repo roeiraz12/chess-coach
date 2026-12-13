@@ -1,0 +1,78 @@
+/*
+ * Everything fits one phone screen (owner's rule, lesson 1): players, board, buttons, and the
+ * move list takes what is left and scrolls inside itself. The height is the screen minus the
+ * shell's padding and the bottom navigation (AppShell.module.css).
+ */
+.page {
+  --page-height: calc(
+    100dvh - var(--nav-height) - 2 * var(--space-4) - env(safe-area-inset-top) -
+      env(safe-area-inset-bottom)
+  );
+  block-size: var(--page-height);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.boardBox {
+  flex: none;
+  /* Square board: as wide as the screen, but leave about 300px for the rest. */
+  inline-size: min(100%, calc(var(--page-height) - 300px));
+  align-self: center;
+}
+
+.page > :last-child {
+  flex: 1;
+}
+
+.player {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 28px;
+  font-size: 0.9375rem;
+}
+
+.dot {
+  flex: none;
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--color-text);
+}
+
+.white {
+  background: #ffffff;
+}
+
+.black {
+  background: var(--color-text);
+}
+
+.name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.elo {
+  color: var(--color-text-muted);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.result {
+  font-weight: 700;
+}
+
+.clock {
+  font-variant-numeric: tabular-nums;
+  padding: 0 var(--space-2);
+  border-radius: 6px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}

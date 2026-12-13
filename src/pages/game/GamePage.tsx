@@ -1,0 +1,208 @@
+import { useEffect, useMemo, useReducer, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/db';
+import { useProfile } from '../../hooks/useProfile';
+import { Board } from '../../components/Board/Board';
+import { ChessToken } from '../../components/ChessToken';
+import { MoveList } from '../../components/MoveList/MoveList';
+import { NavRow, type NavCommand } from '../../components/NavRow/NavRow';
+import {
+  currentNode,
+  initialNav,
+  navReducer,
+  nextNode,
+  pathToCursor,
+} from '../../services/game/gameNav';
+import { destsOf, isCheck, turnOf } from '../../services/game/position';
+import { rememberLastGame } from '../../services/game/lastGame';
+import { outcomeOf } from '../../services/library/library';
+import { clockText } from '../../services/pgn/notation';
+import { parseGames } from '../../services/pgn/parse';
+import type { GameTree, TreeNode } from '../../services/pgn/tree';
+import { t, type StringKey } from '../../i18n/t';
+import type { Color, Game } from '../../model/types';
+import controls from '../../components/controls.module.css';
+import pageStyles from '../Page.module.css';
+import styles from './GamePage.module.css';
+
+/** The game screen (spec 6.1, A1 without the engine). */
+export function GamePage() {
+  const { id = '' } = useParams();
+  // null = looked and not found; undefined = still reading.
+  const game = useLiveQuery(async () => (await db.games.get(id)) ?? null, [id]);
+
+  if (game === undefined) return <p className={pageStyles.muted}>{t('common.loading')}</p>;
+  if (game === null || game.deletedAt) return <Missing text="game.notFound" />;
+  // key: a different game starts with a fresh position and no free variation.
+  return <GameView key={game.id} game={game} />;
+}
+
+function Missing({ text }: { text: StringKey }) {
+  return (
+    <section>
+      <h1 className={pageStyles.title}>{t(text)}</h1>
+      <Link to="/library" className={controls.primary}>
+        {t('game.toLibrary')}
+      </Link>
+    </section>
+  );
+}
+
+function GameView({ game }: { game: Game }) {
+  const tree = useMemo<GameTree | null>(() => {
+    const [parsed] = parseGames(game.pgnOriginal);
+    return parsed?.ok ? parsed.tree : null;
+  }, [game.pgnOriginal]);
+
+  useEffect(() => rememberLastGame(game.id), [game.id]);
+
+  if (!tree) return <Missing text="game.cannotRead" />;
+  return <GameBoard game={game} tree={tree} />;
+}
+
+const moverOf = (n: TreeNode): Color => (n.moveNumber.endsWith('...') ? 'black' : 'white');
+
+/** The clock of `color` after the last move they made up to here (from [%clk]). */
+function clockAt(path: TreeNode[], color: Color): number | undefined {
+  for (let i = path.length - 1; i > 0; i--) {
+    const n = path[i]!;
+    if (moverOf(n) === color && n.clockMs !== undefined) return n.clockMs;
+  }
+  return undefined;
+}
+
+function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
+  const profile = useProfile();
+  const notation = profile?.settings.moveNotation ?? 'figurine';
+  const [nav, dispatch] = useReducer(navReducer, null, () =>
+    initialNav(tree, game.variant === 'chess960'),
+  );
+  // The user is always at the bottom (lessons 1–2); "flip" is a temporary turn.
+  const [orientation, setOrientation] = useState<Color>(game.userColor ?? 'white');
+
+  useKeyboard(dispatch);
+
+  const node = currentNode(nav);
+  const next = nextNode(nav);
+  const inFree = nav.free?.nodes.some((n) => n.id === nav.cursor) ?? false;
+  const path = pathToCursor(nav);
+  const { fen } = node;
+  const { chess960 } = nav;
+  const turn = turnOf(fen);
+  // Memoized by the React Compiler (same fen → same Map), so the board is not reset every render.
+  const dests = destsOf(fen, chess960);
+  // Grey arrow for the next move of the game; none in the user's own variation (lesson 10).
+  const nextMove = next && !inFree ? next.uci : undefined;
+
+  function onCommand(cmd: NavCommand) {
+    if (cmd === 'flip') setOrientation((o) => (o === 'white' ? 'black' : 'white'));
+    else dispatch({ type: cmd });
+  }
+
+  const top: Color = orientation === 'white' ? 'black' : 'white';
+  return (
+    <section className={styles.page}>
+      <PlayerRow game={game} color={top} clock={clockAt(path, top)} />
+      <div className={styles.boardBox}>
+        <Board
+          fen={fen}
+          orientation={orientation}
+          turnColor={turn}
+          check={isCheck(fen)}
+          dests={dests}
+          lastMove={node.uci || undefined}
+          nextMove={nextMove}
+          onMove={(from, to) => dispatch({ type: 'move', from, to })}
+        />
+      </div>
+      <PlayerRow game={game} color={orientation} clock={clockAt(path, orientation)} withResult />
+      <NavRow
+        onCommand={onCommand}
+        disabled={{
+          first: nav.cursor === tree.rootId,
+          prev: nav.cursor === tree.rootId,
+          next: !next,
+          last: !next,
+        }}
+      />
+      {nav.free && (
+        <button
+          type="button"
+          className={controls.secondary}
+          onClick={() => dispatch({ type: 'backToMain' })}
+        >
+          {t('game.backToMain')}
+        </button>
+      )}
+      <MoveList
+        tree={tree}
+        free={nav.free}
+        cursor={nav.cursor}
+        notation={notation}
+        onSelect={(id) => dispatch({ type: 'goto', id })}
+      />
+    </section>
+  );
+}
+
+function PlayerRow({
+  game,
+  color,
+  clock,
+  withResult,
+}: {
+  game: Game;
+  color: Color;
+  clock?: number;
+  withResult?: boolean;
+}) {
+  const name = color === 'white' ? game.white : game.black;
+  const elo = color === 'white' ? game.whiteElo : game.blackElo;
+  const outcome = outcomeOf(game);
+  return (
+    <div className={styles.player}>
+      <span className={`${styles.dot} ${styles[color]}`} aria-hidden="true" />
+      <bdi className={styles.name}>{name || '?'}</bdi>
+      {elo !== undefined && <span className={styles.elo}>({elo})</span>}
+      <span className={styles.spacer} />
+      {withResult &&
+        (outcome ? (
+          <span className={styles.result}>{t(`library.${outcome}` as StringKey)}</span>
+        ) : (
+          game.result !== '*' && (
+            <span className={styles.result}>
+              <ChessToken>{game.result}</ChessToken>
+            </span>
+          )
+        ))}
+      {clock !== undefined && (
+        <span className={styles.clock}>
+          <ChessToken>{clockText(clock)}</ChessToken>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** → next, ← previous, Home / End (like the mockup). Not while typing in a field. */
+function useKeyboard(dispatch: (a: { type: 'first' | 'prev' | 'next' | 'last' }) => void) {
+  useEffect(() => {
+    const keys: Record<string, 'first' | 'prev' | 'next' | 'last'> = {
+      ArrowRight: 'next',
+      ArrowLeft: 'prev',
+      Home: 'first',
+      End: 'last',
+    };
+    function onKey(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable]')) return;
+      const type = keys[e.key];
+      if (!type || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      dispatch({ type });
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [dispatch]);
+}

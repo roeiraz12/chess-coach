@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router';
+import { NavLink, useLocation } from 'react-router';
 import { t, type StringKey } from '../i18n/t';
 import { NavIcon, type NavIconName } from './NavIcon';
 import styles from './BottomNav.module.css';
@@ -19,6 +19,8 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 export function BottomNav() {
+  // A game screen belongs to the "Analysis" tab.
+  const onGame = useLocation().pathname.startsWith('/game/');
   return (
     <nav className={styles.nav} aria-label={t('nav.label')}>
       {NAV_ITEMS.map((item) => (
@@ -26,7 +28,11 @@ export function BottomNav() {
           key={item.to}
           to={item.to}
           end={item.to === '/'}
-          className={({ isActive }) => (isActive ? `${styles.item} ${styles.active}` : styles.item)}
+          className={({ isActive }) =>
+            isActive || (onGame && item.to === '/analysis')
+              ? `${styles.item} ${styles.active}`
+              : styles.item
+          }
         >
           <NavIcon name={item.icon} />
           <span className={styles.label}>{t(item.label)}</span>

@@ -1,0 +1,41 @@
+[Event "Live Chess"]
+[Site "Chess.com"]
+[Date "2026.11.02"]
+[Round "-"]
+[White "coach_tester"]
+[Black "opponent_one"]
+[Result "1-0"]
+[Timezone "UTC"]
+[ECO "C41"]
+[UTCDate "2026.11.02"]
+[UTCTime "19:05:11"]
+[WhiteElo "410"]
+[BlackElo "398"]
+[TimeControl "600"]
+[Termination "coach_tester won by checkmate"]
+[Link "https://www.chess.com/game/live/100000000001"]
+
+1. e4 {[%clk 0:09:58.1]} 1... e5 {[%clk 0:09:57.0]} 2. Nf3 {[%clk 0:09:51.4]} 2... d6 {[%clk 0:09:50.2]} 3. d4 {[%clk 0:09:44.8]} 3... Bg4 {[%clk 0:09:40.3]} 4. dxe5 {[%clk 0:09:30.6]} 4... Bxf3 {[%clk 0:09:31.9]} 5. Qxf3 {[%clk 0:09:22.0]} 5... dxe5 {[%clk 0:09:25.5]} 6. Bc4 {[%clk 0:09:10.7]} 6... Nf6 {[%clk 0:09:12.1]} 7. Qb3 {[%clk 0:08:59.9]} 7... Qe7 {[%clk 0:08:58.4]} 8. Nc3 {[%clk 0:08:47.3]} 8... c6 {[%clk 0:08:40.0]} 9. Bg5 {[%clk 0:08:30.2]} 9... b5 {[%clk 0:08:21.6]} 10. Nxb5 {[%clk 0:08:02.8]} 10... cxb5 {[%clk 0:08:10.9]} 11. Bxb5+ {[%clk 0:07:55.0]} 11... Nbd7 {[%clk 0:08:01.7]} 12. O-O-O {[%clk 0:07:40.3]} 12... Rd8 {[%clk 0:07:45.2]} 13. Rxd7 {[%clk 0:07:20.6]} 13... Rxd7 {[%clk 0:07:38.0]} 14. Rd1 {[%clk 0:07:11.1]} 14... Qe6 {[%clk 0:07:20.4]} 15. Bxd7+ {[%clk 0:06:58.5]} 15... Nxd7 {[%clk 0:07:15.0]} 16. Qb8+ {[%clk 0:06:40.2]} 16... Nxb8 {[%clk 0:07:10.9]} 17. Rd8# {[%clk 0:06:35.7]} 1-0
+
+
+[Event "Live Chess"]
+[Site "Chess.com"]
+[Date "2026.11.03"]
+[White "opponent_four"]
+[Black "coach_tester"]
+[Result "0-1"]
+[UTCDate "2026.11.03"]
+[UTCTime "08:00:00"]
+[TimeControl "180+2"]
+[Termination "coach_tester won by checkmate"]
+
+1. f3 e5 2. g4 Qh4# 0-1
+
+
+[Event "Study"]
+[Site "?"]
+[White "coach_tester"]
+[Black "opponent_three"]
+[Result "*"]
+
+{Opening with variations} 1. e4 e5 (1... c5 2. Nf3 {Sicilian} d6) 2. Nf3 Nc6 {The main line} 3. Bb5 (3. Bc4 Bc5 (3... Nf6) 4. c3) 3... a6 $1 *

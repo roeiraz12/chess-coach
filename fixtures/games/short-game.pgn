@@ -1,0 +1,12 @@
+[Event "Live Chess"]
+[Site "Chess.com"]
+[Date "2026.11.03"]
+[White "opponent_four"]
+[Black "coach_tester"]
+[Result "0-1"]
+[UTCDate "2026.11.03"]
+[UTCTime "08:00:00"]
+[TimeControl "180+2"]
+[Termination "coach_tester won by checkmate"]
+
+1. f3 e5 2. g4 Qh4# 0-1

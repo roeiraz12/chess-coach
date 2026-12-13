@@ -1,0 +1,7 @@
+[Event "Study"]
+[Site "?"]
+[White "coach_tester"]
+[Black "opponent_three"]
+[Result "*"]
+
+{Opening with variations} 1. e4 e5 (1... c5 2. Nf3 {Sicilian} d6) 2. Nf3 Nc6 {The main line} 3. Bb5 (3. Bc4 Bc5 (3... Nf6) 4. c3) 3... a6 $1 *

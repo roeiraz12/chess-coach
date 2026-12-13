@@ -1,0 +1,7 @@
+[Event "Live Chess"]
+[Site "Chess.com"]
+[White "coach_tester"]
+[Black "opponent_two"]
+[Result "*"]
+
+1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Nxe5 Qe7 *

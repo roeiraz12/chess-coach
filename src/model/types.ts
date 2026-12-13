@@ -10,7 +10,7 @@
  *  - lesson 27: a third code-detected threat: a fork in one move ('fork-in-one')
  *  - lesson 31: no self-review before the engine — no fields for it
  *
- * Stage A0: types only. Storage (Dexie) comes in A1; pgnHash and the UUIDv5 namespace too.
+ * Stored in IndexedDB since A1 (src/db/db.ts). pgnHash and the UUIDv5 namespace: src/services/pgn/hash.ts.
  */
 
 // ---------- conventions (13.1) ----------
@@ -73,6 +73,17 @@ export interface UserProfile extends SyncMeta {
   chessUsernames: { platform: 'chess.com'; username: string }[];
   ratingEstimate?: number;
   settings: UserSettings;
+}
+
+/**
+ * The one local settings record until sign-in (A7) brings a UserProfile.
+ * Stored in the `settings` table under the fixed id 'me'.
+ */
+export interface LocalProfile {
+  id: 'me';
+  chessUsername: string | null; // Chess.com; decides userColor of imported games
+  settings: UserSettings;
+  updatedAt: IsoDate;
 }
 
 /** Per-device settings: never synced, like the analysis queue. */

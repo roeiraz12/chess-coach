@@ -2,21 +2,21 @@
 
 ## שלב נוכחי: A0 — תשתית וניסויים
 
-| משימה                                                | מצב                                 |
-| ---------------------------------------------------- | ----------------------------------- |
-| פרויקט, רישיון GPL-3.0, CLAUDE.md, README, תבנית ADR | ✓                                   |
-| lint, typecheck, Vitest, Playwright                  | ✓                                   |
-| מעטפת RTL, `he.json`, סרגל תחתון (5 עמודים ריקים)    | ✓                                   |
-| PWA: manifest, אייקונים, service worker, `_headers`  | ✓ (offline בטלפון עוד לא נבדק)      |
-| מודל נתונים: `src/model/types.ts`                    | ✓                                   |
-| מעבדת מנוע `/lab/engine` ומעבדת לוח `/lab/board`     | ✓ נבנו                              |
-| מאגר GitHub + CI                                     | ✓                                   |
-| חיבור Cloudflare Pages                               | ✓ https://chess-coach-1hy.pages.dev |
-| ניסוי 1: Stockfish במחשב / Nord 4 / אייפון           | מחשב ✓, ‏Nord 4 ✓, אייפון ממתין     |
-| ניסוי 2: chessground ב-RTL בטלפונים                  | ממתין                               |
-| ניסוי 3: התקנה ו-offline                             | ממתין                               |
-| ניסוי 4: Google Sign-In + COOP/COEP                  | לא נדרש (ליבה אחת, ADR-0003)        |
-| ADR-0003 (build), ADR-0004 (רמות) עם מספרים          | ✓ (‏Fast = 100k; אייפון ייבדק)      |
+| משימה                                                | מצב                                        |
+| ---------------------------------------------------- | ------------------------------------------ |
+| פרויקט, רישיון GPL-3.0, CLAUDE.md, README, תבנית ADR | ✓                                          |
+| lint, typecheck, Vitest, Playwright                  | ✓                                          |
+| מעטפת RTL, `he.json`, סרגל תחתון (5 עמודים ריקים)    | ✓                                          |
+| PWA: manifest, אייקונים, service worker, `_headers`  | ✓ (offline נבדק ב-Nord 4)                  |
+| מודל נתונים: `src/model/types.ts`                    | ✓                                          |
+| מעבדת מנוע `/lab/engine` ומעבדת לוח `/lab/board`     | ✓ נבנו                                     |
+| מאגר GitHub + CI                                     | ✓                                          |
+| חיבור Cloudflare Pages                               | ✓ https://chess-coach-1hy.pages.dev        |
+| ניסוי 1: Stockfish במחשב / Nord 4 / אייפון           | מחשב ✓, ‏Nord 4 ✓, אייפון ממתין            |
+| ניסוי 2: chessground ב-RTL בטלפונים                  | Nord 4 ✓ (תוקנו קואורדינטות), אייפון ממתין |
+| ניסוי 3: התקנה ו-offline                             | Nord 4 ✓, אייפון ממתין                     |
+| ניסוי 4: Google Sign-In + COOP/COEP                  | לא נדרש (ליבה אחת, ADR-0003)               |
+| ADR-0003 (build), ADR-0004 (רמות) עם מספרים          | ✓ (‏Fast = 100k; אייפון ייבדק)             |
 
 ## החלטות (ADR)
 

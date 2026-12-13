@@ -7,6 +7,7 @@ import { ChessToken } from '../../components/ChessToken';
 import { t } from '../../i18n/t';
 import type { LocalProfile, MoveNotation } from '../../model/types';
 import pageStyles from '../Page.module.css';
+import controls from '../../components/controls.module.css';
 import styles from './SettingsPage.module.css';
 
 const NOTATIONS: {
@@ -23,7 +24,7 @@ export function SettingsPage() {
   const profile = useProfile();
   return (
     <section>
-      <Link to="/more" className={styles.back}>
+      <Link to="/more" className={controls.back}>
         {t('settings.back')}
       </Link>
       <h1 className={pageStyles.title}>{t('settings.title')}</h1>
@@ -55,14 +56,14 @@ function SettingsForm({ profile }: { profile: LocalProfile }) {
 
   return (
     <>
-      <form className={styles.group} onSubmit={onSave}>
-        <label htmlFor="username" className={styles.label}>
+      <form className={controls.group} onSubmit={onSave}>
+        <label htmlFor="username" className={controls.label}>
           {t('settings.username')}
         </label>
-        <div className={styles.row}>
+        <div className={controls.row}>
           <input
             id="username"
-            className={styles.input}
+            className={controls.input}
             value={username}
             onChange={(e) => {
               setUsername(e.target.value);
@@ -74,7 +75,7 @@ function SettingsForm({ profile }: { profile: LocalProfile }) {
             spellCheck={false}
             autoComplete="username"
           />
-          <button type="submit" className={styles.primary}>
+          <button type="submit" className={`${controls.primary} ${styles.save}`}>
             {t('settings.save')}
           </button>
         </div>
@@ -83,9 +84,9 @@ function SettingsForm({ profile }: { profile: LocalProfile }) {
         </p>
       </form>
 
-      <fieldset className={styles.group}>
-        <legend className={styles.label}>{t('settings.notation')}</legend>
-        <div className={styles.row}>
+      <fieldset className={controls.group}>
+        <legend className={controls.label}>{t('settings.notation')}</legend>
+        <div className={controls.row}>
           {NOTATIONS.map((n) => (
             <button
               key={n.value}

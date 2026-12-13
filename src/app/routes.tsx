@@ -4,6 +4,8 @@ import { AppShell } from './AppShell';
 import { StagePage } from '../pages/StagePage';
 import { MorePage } from '../pages/MorePage';
 import { SettingsPage } from '../pages/settings/SettingsPage';
+import { ImportPage } from '../pages/import/ImportPage';
+import { ImportWizard } from '../pages/import/ImportWizard';
 
 // Lab pages load the board and engine code, so they are split out of the main bundle.
 const LabIndex = lazy(() => import('../lab/LabIndex'));
@@ -18,6 +20,10 @@ export function AppRoutes() {
       <Route element={<AppShell />}>
         <Route index element={<StagePage title="nav.home" stage="A6" />} />
         <Route path="library" element={<StagePage title="nav.library" stage="A1" />} />
+        <Route path="import" element={<ImportPage />} />
+        <Route path="import/many" element={<ImportWizard />} />
+        {/* The game screen is A1 task 8. */}
+        <Route path="game/:id" element={<StagePage title="game.title" stage="A1" />} />
         <Route path="analysis" element={<StagePage title="nav.analysis" stage="A2" />} />
         <Route path="profile" element={<StagePage title="nav.profile" stage="A6" />} />
         <Route path="more" element={<MorePage />} />

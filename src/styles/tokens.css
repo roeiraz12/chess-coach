@@ -11,6 +11,9 @@
   --color-primary-contrast: #ffffff;
   --color-border: #ddd6c8;
 
+  /* Board coordinates, readable on both shades of chessground's brown board. */
+  --board-coord: #5c4632;
+
   --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   --font-size-body: 1.0625rem;
   --font-size-title: 1.5rem;

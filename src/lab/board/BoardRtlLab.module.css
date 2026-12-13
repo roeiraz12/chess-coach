@@ -15,6 +15,56 @@
   aspect-ratio: 1;
 }
 
+/*
+ * Coordinates inside the edge squares, in the corner (like Lichess and Chess.com):
+ * files at the bottom end of the bottom row, ranks at the top start of the first column.
+ * chessground's base CSS puts them between squares (files at left: 24px) and in 9px.
+ * The board is always LTR, so inline-start is the left edge.
+ */
+.boardWrap :global(.cg-wrap coords) {
+  opacity: 1;
+  font-family: var(--font-body);
+  font-size: clamp(10px, 3vw, 14px);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/*
+ * One dark color reads on both square shades (the dark squares are only 20% darker).
+ * chessground.brown.css alternates white/grey per coord with `.orientation-white .ranks :nth-child(…)`;
+ * `:nth-child(n)` matches every coord and only raises specificity above that rule.
+ */
+.boardWrap :global(.cg-wrap coords coord:nth-child(n)) {
+  color: var(--board-coord);
+}
+
+.boardWrap :global(.cg-wrap coords.files) {
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  height: auto;
+  text-transform: none;
+}
+
+.boardWrap :global(.cg-wrap coords.files coord) {
+  flex: 1 1 0;
+  text-align: end;
+  padding-inline-end: 3px;
+  padding-block-end: 2px;
+}
+
+.boardWrap :global(.cg-wrap coords.ranks) {
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: auto;
+}
+
+.boardWrap :global(.cg-wrap coords.ranks coord) {
+  flex: 1 1 0;
+  transform: none;
+  padding-inline-start: 3px;
+  padding-block-start: 2px;
+}
+
 .player {
   font-weight: 600;
 }

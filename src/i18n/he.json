@@ -13,5 +13,18 @@
   "lab.engine": "מנוע",
   "lab.board": "לוח בכיוון RTL",
   "lab.back": "חזרה",
-  "offline.ready": "האפליקציה מוכנה לעבודה בלי רשת"
+  "offline.ready": "האפליקציה מוכנה לעבודה בלי רשת",
+  "more.settings": "הגדרות",
+  "more.settingsHint": "שם משתמש וסימון מסעים",
+  "settings.title": "הגדרות",
+  "settings.back": "חזרה",
+  "settings.username": "שם המשתמש שלך ב-Chess.com",
+  "settings.usernameHint": "לפי השם יודעים באיזה צבע שיחקת",
+  "settings.save": "שמור",
+  "settings.saved": "נשמר",
+  "settings.savedColors": "נשמר. הצבע עודכן ב-{count} משחקים",
+  "settings.notation": "סימון מסעים",
+  "settings.figurine": "ציורי",
+  "settings.san": "אותיות",
+  "common.loading": "טוען…"
 }

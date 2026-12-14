@@ -2,19 +2,20 @@
  * The analysis queue (spec 8.6). Every job is one game at one level, saved in the `jobs` table,
  * so the queue survives closing the app.
  *
- * - Every library game gets a Fast job: the profile is built on one level for all games.
- *   Background jobs go newest game first.
- * - A game the user opens jumps to the top: first the level from the settings, then Fast.
+ * - One level for the whole app, from the settings (the owner's decision, 2026-12-14; the spec
+ *   had Fast in the background). Every game is analysed once, newest game first. A game that
+ *   already has a complete analysis at any level is not analysed again when the level changes.
+ * - A game the user opens jumps to the top, at the level chosen for it (▼▲ on the game screen).
  * - One runner per device: a Web Lock makes sure only one tab analyses.
  * - A job whose analysis failed 3 times is marked failed and skipped. Closing the app mid-job
  *   is not a failure: the job just runs again next time.
  * - "Stop" pauses the whole queue, on every screen: there is one engine and one stop.
  */
 import { liveQuery } from 'dexie';
-import { db as defaultDb, type ChessCoachDb } from '../../db/db';
+import { db as defaultDb, getProfile, type ChessCoachDb } from '../../db/db';
 import type { AnalysisJob, AnalysisProfile, Game } from '../../model/types';
 import { engineService, isAbort, type EngineService } from '../engine/engineService';
-import { analyseGame, findAnalysis, type Progress } from './analyseGame';
+import { analyseGame, type Progress } from './analyseGame';
 
 export const MAX_ATTEMPTS = 3;
 /** Opened games rank above every background job (background priority = game time in seconds). */
@@ -39,48 +40,65 @@ function newJob(gameId: string, profile: AnalysisProfile, priority: number): Ana
   };
 }
 
+/** The analysis level for the whole app (settings). */
+async function appLevel(database: ChessCoachDb): Promise<AnalysisProfile> {
+  return (await getProfile(database)).settings.analysisProfile;
+}
+
 /**
- * Adds a Fast job for every game that has none. A game already analysed at Fast gets a job that
- * is already done, so the progress counts come from the small jobs table alone.
+ * Gives every game a job. A game with a complete analysis (any level) gets a job that is already
+ * done, so the progress counts come from the small jobs table alone. Waiting background jobs of
+ * another level (the setting changed) move to the current level.
  */
 export async function ensureJobs(database: ChessCoachDb = defaultDb): Promise<number> {
+  const level = await appLevel(database);
   const games = (await database.games.toArray()).filter(canAnalyse);
-  const jobs = new Set(await database.jobs.toCollection().primaryKeys());
+  const jobs = await database.jobs.toArray();
+
+  const stale = jobs.filter(
+    (j) => j.status === 'queued' && j.priority < TOP && j.profile !== level,
+  );
+  await database.jobs.bulkDelete(stale.map((j) => j.id));
+  const staleIds = new Set(stale.map((j) => j.id));
+  const hasJob = new Set(jobs.filter((j) => !staleIds.has(j.id)).map((j) => j.gameId));
+
+  const complete = new Map<string, AnalysisProfile>();
+  for (const a of await database.analyses.filter((x) => x.status === 'complete').toArray()) {
+    complete.set(a.gameId, a.profile);
+  }
+
   const missing: AnalysisJob[] = [];
   for (const game of games) {
-    if (jobs.has(jobId(game.id, 'fast'))) continue;
-    const job = newJob(game.id, 'fast', backgroundPriority(game));
-    if ((await findAnalysis(game.id, 'fast', database))?.status === 'complete') job.status = 'done';
+    if (hasJob.has(game.id)) continue;
+    const done = complete.get(game.id);
+    const job = newJob(game.id, done ?? level, backgroundPriority(game));
+    if (done) job.status = 'done';
     missing.push(job);
   }
   await database.jobs.bulkPut(missing);
   return missing.filter((j) => j.status === 'queued').length;
 }
 
-/** The opened game goes first: its chosen level, then Fast (unless they are the same). */
+/** The opened game goes first, at the level chosen for it. */
 export async function enqueueOpened(
   game: Game,
   level: AnalysisProfile,
   database: ChessCoachDb = defaultDb,
 ): Promise<number | undefined> {
   if (!canAnalyse(game)) return undefined;
-  const now = Date.now();
-  const wanted: [AnalysisProfile, number][] = [[level, TOP + now + 1]];
-  if (level !== 'fast') wanted.push(['fast', TOP + now]);
+  const priority = TOP + Date.now();
   await database.transaction('rw', database.jobs, async () => {
-    for (const [profile, priority] of wanted) {
-      const old = await database.jobs.get(jobId(game.id, profile));
-      if (old?.status === 'done') continue;
-      // Opening again gives a failed job a fresh start.
-      await database.jobs.put({
-        ...(old ?? newJob(game.id, profile, priority)),
-        priority,
-        status: old?.status === 'running' ? 'running' : 'queued',
-        attempts: old?.status === 'failed' ? 0 : (old?.attempts ?? 0),
-      });
-    }
+    const old = await database.jobs.get(jobId(game.id, level));
+    if (old?.status === 'done') return;
+    // Opening again gives a failed job a fresh start.
+    await database.jobs.put({
+      ...(old ?? newJob(game.id, level, priority)),
+      priority,
+      status: old?.status === 'running' ? 'running' : 'queued',
+      attempts: old?.status === 'failed' ? 0 : (old?.attempts ?? 0),
+    });
   });
-  return wanted[0]![1];
+  return priority;
 }
 
 /** The next job to run: highest priority first. A job left "running" by a closed app runs again. */
@@ -92,25 +110,27 @@ export async function nextJob(
 }
 
 /**
- * Library progress: games analysed at Fast, out of all games that can be analysed, and how many
- * jobs (any level) still wait. Reads only jobs and games, not the analyses, so a screen that
- * watches it does not refresh after every analysed position.
+ * Library progress: games with a complete analysis, out of all games that can be analysed, and
+ * how many jobs still wait. Reads only jobs and games, not the analyses, so a screen that watches
+ * it does not refresh after every analysed position.
  */
 export async function queueCounts(database: ChessCoachDb = defaultDb) {
   const live = new Set((await database.games.toArray()).filter(canAnalyse).map((g) => g.id));
   const jobs = await database.jobs.toArray();
-  const fast = jobs.filter((j) => j.profile === 'fast' && live.has(j.gameId));
+  const done = new Set(
+    jobs.filter((j) => j.status === 'done' && live.has(j.gameId)).map((j) => j.gameId),
+  );
   return {
-    done: fast.filter((j) => j.status === 'done').length,
+    done: done.size,
     total: live.size,
     pending: jobs.filter((j) => j.status === 'queued' || j.status === 'running').length,
   };
 }
 
-/** Ids of games analysed at Fast (for the "analysed" mark in the library). */
+/** Ids of games with a complete analysis (for the "analysed" mark in the library). */
 export async function analysedGameIds(database: ChessCoachDb = defaultDb): Promise<Set<string>> {
   const done = await database.jobs.where('status').equals('done').toArray();
-  return new Set(done.filter((j) => j.profile === 'fast').map((j) => j.gameId));
+  return new Set(done.map((j) => j.gameId));
 }
 
 // ---------------------------------------------------------------------------
@@ -182,8 +202,11 @@ export class QueueRunner {
   start() {
     if (!this.stopped) return;
     this.stopped = false;
-    // New or restored games → new Fast jobs.
-    const sub = liveQuery(() => this.database.games.count()).subscribe({
+    // New or restored games, or a new level in the settings → jobs.
+    const sub = liveQuery(async () => [
+      await this.database.games.count(),
+      await appLevel(this.database),
+    ]).subscribe({
       next: () => void ensureJobs(this.database).then(() => this.poke()),
       error: () => undefined,
     });
@@ -305,6 +328,12 @@ export class QueueRunner {
           setState({ current: { gameId: game.id, profile: job.profile, progress } }),
       });
       await database.jobs.update(job.id, { status: 'done', finishedAt: new Date().toISOString() });
+      // The game is analysed: a waiting background job at another level is no longer needed.
+      await database.jobs
+        .where('gameId')
+        .equals(game.id)
+        .filter((j) => j.status === 'queued' && j.priority < TOP)
+        .delete();
     } catch (e) {
       if (isAbort(e)) {
         // Paused or overtaken: back in the queue.

@@ -4,8 +4,9 @@ import { saveProfile } from '../../db/db';
 import { useProfile } from '../../hooks/useProfile';
 import { fillUserColors } from '../../services/import/importGames';
 import { ChessToken } from '../../components/ChessToken';
-import { t } from '../../i18n/t';
-import type { LocalProfile, MoveNotation } from '../../model/types';
+import { t, type StringKey } from '../../i18n/t';
+import type { AnalysisProfile, LocalProfile, MoveNotation } from '../../model/types';
+import { LEVEL_ORDER } from '../../services/engine/config';
 import pageStyles from '../Page.module.css';
 import controls from '../../components/controls.module.css';
 import styles from './SettingsPage.module.css';
@@ -19,7 +20,7 @@ const NOTATIONS: {
   { value: 'san', label: 'settings.san', sample: 'Nf3' },
 ];
 
-/** More → Settings: the Chess.com username and the move notation (spec 4.5, lesson 6). */
+/** More → Settings: Chess.com username, analysis level, move notation (spec 4.5, lesson 6). */
 export function SettingsPage() {
   const profile = useProfile();
   return (
@@ -54,6 +55,10 @@ function SettingsForm({ profile }: { profile: LocalProfile }) {
     void saveProfile({ settings: { ...profile.settings, moveNotation } });
   }
 
+  function setLevel(analysisProfile: AnalysisProfile) {
+    void saveProfile({ settings: { ...profile.settings, analysisProfile } });
+  }
+
   return (
     <>
       <form className={controls.group} onSubmit={onSave}>
@@ -83,6 +88,28 @@ function SettingsForm({ profile }: { profile: LocalProfile }) {
           {message ?? t('settings.usernameHint')}
         </p>
       </form>
+
+      {/* One level for the whole app (owner, 2026-12-14): the library queue and opened games. */}
+      <fieldset className={controls.group}>
+        <legend className={controls.label}>{t('settings.level')}</legend>
+        <div className={styles.levels}>
+          {LEVEL_ORDER.map((level) => (
+            <button
+              key={level}
+              type="button"
+              className={styles.level}
+              aria-pressed={profile.settings.analysisProfile === level}
+              onClick={() => setLevel(level)}
+            >
+              <span className={styles.levelName}>{t(`level.${level}` as StringKey)}</span>
+              <span className={styles.levelTime}>
+                {t(`settings.levelTime.${level}` as StringKey)}
+              </span>
+            </button>
+          ))}
+        </div>
+        <p className={pageStyles.muted}>{t('settings.levelHint')}</p>
+      </fieldset>
 
       <fieldset className={controls.group}>
         <legend className={controls.label}>{t('settings.notation')}</legend>

@@ -24,3 +24,37 @@
 .sample {
   font-size: 1.375rem;
 }
+
+.levels {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.level {
+  min-height: var(--touch-target);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-inline: var(--space-4);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: start;
+}
+
+.level[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+}
+
+.levelName {
+  font-weight: 700;
+}
+
+.levelTime {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}

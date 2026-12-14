@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChessCoachDb } from '../../db/db';
+import { ChessCoachDb, DEFAULT_SETTINGS, saveProfile } from '../../db/db';
 import type { EngineId, Game } from '../../model/types';
 import { AbortError, type AnalyseOptions } from '../engine/engineService';
 import { findAnalysis } from './analyseGame';
@@ -16,7 +16,12 @@ import {
 } from './queue';
 
 let n = 0;
-const freshDb = () => new ChessCoachDb(`queue-test-${++n}`);
+/** A new database whose app-wide analysis level is Fast. */
+async function freshDbAsync(level: 'fast' | 'balanced' | 'deep' = 'fast') {
+  const database = new ChessCoachDb(`queue-test-${++n}`);
+  await saveProfile({ settings: { ...DEFAULT_SETTINGS, analysisProfile: level } }, database);
+  return database;
+}
 
 function game(id: string, date: string | null, extra: Partial<Game> = {}): Game {
   return {
@@ -83,8 +88,8 @@ afterEach(async () => {
 });
 
 describe('ensureJobs', () => {
-  it('adds a Fast job for every game that can be analysed, newest first', async () => {
-    const database = freshDb();
+  it('adds a job at the app level for every game that can be analysed, newest first', async () => {
+    const database = await freshDbAsync();
     await database.games.bulkPut([
       game('old', '2026-01-01T00:00:00.000Z'),
       game('new', '2026-12-01T00:00:00.000Z'),
@@ -99,8 +104,8 @@ describe('ensureJobs', () => {
 });
 
 describe('QueueRunner', () => {
-  it('analyses every game at Fast and marks the jobs done', async () => {
-    const database = freshDb();
+  it('analyses every game and marks the jobs done', async () => {
+    const database = await freshDbAsync();
     await database.games.bulkPut([game('a', '2026-01-01T00:00:00.000Z'), game('b', null)]);
     runner(database).start();
     await vi.waitFor(async () => {
@@ -109,8 +114,8 @@ describe('QueueRunner', () => {
     expect((await database.jobs.get(jobId('a', 'fast')))?.status).toBe('done');
   });
 
-  it('puts an opened game first: its level, then Fast', async () => {
-    const database = freshDb();
+  it('puts an opened game first, at the level chosen for it', async () => {
+    const database = await freshDbAsync();
     await database.games.bulkPut([
       game('newest', '2026-12-01T00:00:00.000Z'),
       game('opened', '2020-01-01T00:00:00.000Z'),
@@ -124,17 +129,29 @@ describe('QueueRunner', () => {
       if ((change as { status?: string }).status === 'done') finished.push(String(key));
     });
     runner(database).start();
-    await vi.waitFor(() => expect(finished).toHaveLength(3));
-    expect(finished).toEqual([
-      jobId('opened', 'balanced'),
-      jobId('opened', 'fast'),
-      jobId('newest', 'fast'),
-    ]);
+    await vi.waitFor(() => expect(finished).toHaveLength(2));
+    // The opened game at its level, then the background at the app level (Fast here).
+    // The opened game's own background job is dropped: it is analysed already.
+    expect(finished).toEqual([jobId('opened', 'balanced'), jobId('newest', 'fast')]);
+    expect(await database.jobs.get(jobId('opened', 'fast'))).toBeUndefined();
+    expect(await queueCounts(database)).toEqual({ done: 2, total: 2, pending: 0 });
     expect((await findAnalysis('opened', 'balanced', database))?.status).toBe('complete');
   });
 
+  it('moves waiting jobs to a new app level, and keeps games already analysed', async () => {
+    const database = await freshDbAsync('fast');
+    await database.games.bulkPut([game('a', '2026-01-01T00:00:00.000Z'), game('b', null)]);
+    await ensureJobs(database);
+    await database.jobs.update(jobId('b', 'fast'), { status: 'done' });
+    await saveProfile({ settings: { ...DEFAULT_SETTINGS, analysisProfile: 'deep' } }, database);
+    await ensureJobs(database);
+    const ids = (await database.jobs.toArray()).map((j) => `${j.id}:${j.status}`).sort();
+    expect(ids).toEqual([`${jobId('a', 'deep')}:queued`, `${jobId('b', 'fast')}:done`]);
+    expect(await queueCounts(database)).toEqual({ done: 1, total: 2, pending: 1 });
+  });
+
   it(`marks a job failed after ${MAX_ATTEMPTS} failed attempts`, async () => {
-    const database = freshDb();
+    const database = await freshDbAsync();
     await database.games.put(game('bad', null));
     runner(database, fakeEngine({ fail: true })).start();
     await vi.waitFor(async () => {
@@ -145,7 +162,7 @@ describe('QueueRunner', () => {
   });
 
   it('pauses: the running job goes back to the queue without counting a try', async () => {
-    const database = freshDb();
+    const database = await freshDbAsync();
     await database.games.put(game('g', null, { pgnOriginal: '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *' }));
     // An engine that answers the first position, then waits until released (or aborted),
     // so the pause always lands in the middle of the job, however fast the machine is.
@@ -188,7 +205,7 @@ describe('QueueRunner', () => {
 
 describe('stop from another window', () => {
   it('pauses this runner when the other window writes the stop to localStorage', async () => {
-    const database = freshDb();
+    const database = await freshDbAsync();
     const r = runner(database);
     r.start();
     window.dispatchEvent(

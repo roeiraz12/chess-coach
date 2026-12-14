@@ -28,4 +28,6 @@
   --radius: 12px;
   --touch-target: 48px;
   --nav-height: 64px;
+  /* Height of the analysis queue bar above the navigation; set by QueueBar (0 when hidden). */
+  --queue-height: 0px;
 }

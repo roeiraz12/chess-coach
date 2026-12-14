@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { AnalysisProfile, Game, PositionEval } from '../../model/types';
 import { db } from '../../db/db';
 import { LEVEL_ORDER } from '../../services/engine/config';
-import { analyseGame, type Progress } from '../../services/analysis/analyseGame';
-import { engineService, isAbort } from '../../services/engine/engineService';
+import type { Progress } from '../../services/analysis/analyseGame';
+import { enqueueOpened, jobId, queueRunner, queueStore } from '../../services/analysis/queue';
 
 export type RunState =
   | { kind: 'running'; progress: Progress | null }
@@ -25,56 +25,51 @@ export interface GameAnalysisState {
 }
 
 /**
- * Analyses the open game at `level` with the shared engine, in the foreground.
- * Stops when the screen closes or the level changes; the next time it continues from the saved
- * position. The board reads the saved record live, so it updates after every position.
+ * The open game goes to the top of the analysis queue (spec 8.6): the chosen level, then Fast.
+ * The queue runner does the work; this hook only asks and watches. The saved record is read
+ * live, so the board updates after every position.
  */
 export function useGameAnalysis(game: Game, level: AnalysisProfile): GameAnalysisState {
   const unsupported = game.variant !== 'standard';
-  const [run, setRun] = useState<RunState>({ kind: 'running', progress: null });
-  const [attempt, setAttempt] = useState(0);
-  // Reset the run state when the level changes (React's "adjust state on prop change" pattern).
-  const [runKey, setRunKey] = useState(`${level}:${attempt}`);
-  if (runKey !== `${level}:${attempt}`) {
-    setRunKey(`${level}:${attempt}`);
-    setRun({ kind: 'running', progress: null });
-  }
+  const queue = useSyncExternalStore(queueStore.subscribe, queueStore.get);
+
+  useEffect(() => {
+    if (unsupported) return;
+    void enqueueOpened(game, level).then((priority) => queueRunner().poke(priority));
+    // game.id, not game: the record object changes on every library update.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game.id, level, unsupported]);
 
   const analyses = useLiveQuery(
     () => db.analyses.where('gameId').equals(game.id).toArray(),
     [game.id],
   );
+  const job = useLiveQuery(() => db.jobs.get(jobId(game.id, level)), [game.id, level]);
+
   // The chosen level first, then the others: complete before partial, deeper before simpler.
   const rank = (a: { profile: AnalysisProfile; status: string }) =>
     a.profile === level ? -1 : (a.status === 'complete' ? 0 : 10) - LEVEL_ORDER.indexOf(a.profile);
   const ordered = [...(analyses ?? [])].sort((a, b) => rank(a) - rank(b));
+  const complete = ordered[0]?.profile === level && ordered[0].status === 'complete';
 
-  const stopped = run.kind === 'stopped';
-  useEffect(() => {
-    if (unsupported || stopped) return;
-    const controller = new AbortController();
-    analyseGame({
-      game,
-      profile: level,
-      engine: engineService(),
-      priority: 'foreground',
-      signal: controller.signal,
-      onProgress: (progress) => setRun({ kind: 'running', progress }),
-    }).then(
-      () => setRun({ kind: 'done' }),
-      (e: unknown) => {
-        if (!isAbort(e)) setRun({ kind: 'failed' });
-      },
-    );
-    return () => controller.abort();
-    // game.id, not game: the record object changes on every library update.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game.id, level, unsupported, stopped, attempt]);
+  let run: RunState;
+  if (unsupported) run = { kind: 'unsupported' };
+  else if (complete) run = { kind: 'done' };
+  else if (queue.paused) run = { kind: 'stopped' };
+  else if (job?.status === 'failed') run = { kind: 'failed' };
+  else if (queue.current?.gameId === game.id && queue.current.profile === level)
+    run = { kind: 'running', progress: queue.current.progress };
+  else run = { kind: 'running', progress: null };
 
   return {
     positionAt: (ply) => ordered.find((a) => a.positions[ply])?.positions[ply],
-    run: unsupported ? { kind: 'unsupported' } : run,
-    stop: () => setRun({ kind: 'stopped' }),
-    resume: () => setAttempt((a) => a + 1),
+    run,
+    stop: () => queueRunner().pause(),
+    resume: () => {
+      queueRunner().resume();
+      if (job?.status === 'failed') {
+        void enqueueOpened(game, level).then((priority) => queueRunner().poke(priority));
+      }
+    },
   };
 }

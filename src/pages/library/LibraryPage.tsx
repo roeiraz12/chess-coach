@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, liveGames } from '../../db/db';
+import { analysedGameIds } from '../../services/analysis/queue';
 import { ChessToken } from '../../components/ChessToken';
 import { exportPgn } from '../../services/library/exportPgn';
 import {
@@ -30,6 +31,7 @@ const dateFormat = new Intl.DateTimeFormat('he-IL', {
 /** The game library (spec 5.3): list, search, filters, delete, PGN export. */
 export function LibraryPage() {
   const games = useLiveQuery(() => liveGames(), []);
+  const analysed = useLiveQuery(() => analysedGameIds(), []);
   const [filters, setFiltersState] = useState(rememberedFilters);
   const [showFilters, setShowFilters] = useState(false);
   const setFilters = (f: LibraryFilters) => {
@@ -107,7 +109,7 @@ export function LibraryPage() {
       ) : (
         <ul className={styles.list}>
           {shown.map((g) => (
-            <GameRow key={g.id} game={g} />
+            <GameRow key={g.id} game={g} analysed={analysed?.has(g.id) ?? false} />
           ))}
         </ul>
       )}
@@ -233,7 +235,7 @@ function ResultBadge({ game }: { game: Game }) {
   );
 }
 
-function GameRow({ game }: { game: Game }) {
+function GameRow({ game, analysed }: { game: Game; analysed: boolean }) {
   const [mode, setMode] = useState<'closed' | 'actions' | 'confirm'>('closed');
   const opponent = opponentOf(game);
 
@@ -265,6 +267,7 @@ function GameRow({ game }: { game: Game }) {
             <span className={styles.meta}>
               {game.date && <span>{dateFormat.format(new Date(game.date))}</span>}
               {game.speed !== 'unknown' && <span>{t(`speed.${game.speed}`)}</span>}
+              {analysed && <span className={styles.analysed}>✓ {t('library.analysed')}</span>}
               {!game.userColor && <span className={styles.tag}>{t('library.colorUnknown')}</span>}
               {game.exclusionReason && (
                 <span className={styles.tag}>

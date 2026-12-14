@@ -1,0 +1,166 @@
+import 'fake-indexeddb/auto';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ChessCoachDb } from '../../db/db';
+import type { EngineId, Game } from '../../model/types';
+import { AbortError, type AnalyseOptions } from '../engine/engineService';
+import { findAnalysis } from './analyseGame';
+import {
+  MAX_ATTEMPTS,
+  QueueRunner,
+  enqueueOpened,
+  ensureJobs,
+  jobId,
+  nextJob,
+  queueCounts,
+  queueStore,
+} from './queue';
+
+let n = 0;
+const freshDb = () => new ChessCoachDb(`queue-test-${++n}`);
+
+function game(id: string, date: string | null, extra: Partial<Game> = {}): Game {
+  return {
+    id,
+    pgnOriginal: '1. e4 e5 2. Nf3 *',
+    pgnHash: `h-${id}`,
+    source: 'paste',
+    platform: 'chess.com',
+    white: 'me',
+    black: 'them',
+    userColor: 'white',
+    result: '*',
+    date,
+    speed: 'blitz',
+    variant: 'standard',
+    excludedFromStats: false,
+    tags: [],
+    ownerId: null,
+    createdAt: '2026-12-14T00:00:00.000Z',
+    updatedAt: '2026-12-14T00:00:00.000Z',
+    deletedAt: null,
+    ...extra,
+  };
+}
+
+const ENGINE: EngineId = {
+  name: 'stockfish',
+  version: '19.0.1',
+  build: 'lite-single',
+  nnueNet: 'nn-test.nnue',
+};
+
+function fakeEngine(options: { fail?: boolean } = {}) {
+  const calls: string[] = [];
+  return {
+    calls,
+    engineId: () => Promise.resolve(ENGINE),
+    async analyse(fen: string, o: AnalyseOptions) {
+      if (o.signal?.aborted) throw new AbortError();
+      await new Promise((r) => setTimeout(r, 1));
+      if (options.fail) throw new Error('engine crashed');
+      calls.push(fen);
+      return {
+        bestmove: 'a2a3',
+        lines: [{ uciMoves: ['a2a3'], eval: { kind: 'cp' as const, value: 0 } }],
+        depth: 5,
+      };
+    },
+  };
+}
+
+const runners: QueueRunner[] = [];
+function runner(database: ChessCoachDb, engine = fakeEngine()) {
+  const r = new QueueRunner({ database, engine });
+  runners.push(r);
+  return r;
+}
+
+afterEach(async () => {
+  for (const r of runners.splice(0)) {
+    r.resume();
+    await r.stop();
+  }
+});
+
+describe('ensureJobs', () => {
+  it('adds a Fast job for every game that can be analysed, newest first', async () => {
+    const database = freshDb();
+    await database.games.bulkPut([
+      game('old', '2026-01-01T00:00:00.000Z'),
+      game('new', '2026-12-01T00:00:00.000Z'),
+      game('960', '2026-12-02T00:00:00.000Z', { variant: 'chess960' }),
+      game('gone', '2026-12-03T00:00:00.000Z', { deletedAt: '2026-12-04T00:00:00.000Z' }),
+    ]);
+    expect(await ensureJobs(database)).toBe(2);
+    expect(await ensureJobs(database)).toBe(0); // no duplicates
+    expect((await nextJob(database))?.id).toBe(jobId('new', 'fast'));
+    expect(await queueCounts(database)).toEqual({ done: 0, total: 2, pending: 2 });
+  });
+});
+
+describe('QueueRunner', () => {
+  it('analyses every game at Fast and marks the jobs done', async () => {
+    const database = freshDb();
+    await database.games.bulkPut([game('a', '2026-01-01T00:00:00.000Z'), game('b', null)]);
+    runner(database).start();
+    await vi.waitFor(async () => {
+      expect(await queueCounts(database)).toEqual({ done: 2, total: 2, pending: 0 });
+    });
+    expect((await database.jobs.get(jobId('a', 'fast')))?.status).toBe('done');
+  });
+
+  it('puts an opened game first: its level, then Fast', async () => {
+    const database = freshDb();
+    await database.games.bulkPut([
+      game('newest', '2026-12-01T00:00:00.000Z'),
+      game('opened', '2020-01-01T00:00:00.000Z'),
+    ]);
+    await ensureJobs(database);
+    await enqueueOpened((await database.games.get('opened'))!, 'balanced', database);
+    expect((await nextJob(database))?.id).toBe(jobId('opened', 'balanced'));
+
+    const finished: string[] = [];
+    database.jobs.hook('updating', (change, key) => {
+      if ((change as { status?: string }).status === 'done') finished.push(String(key));
+    });
+    runner(database).start();
+    await vi.waitFor(() => expect(finished).toHaveLength(3));
+    expect(finished).toEqual([
+      jobId('opened', 'balanced'),
+      jobId('opened', 'fast'),
+      jobId('newest', 'fast'),
+    ]);
+    expect((await findAnalysis('opened', 'balanced', database))?.status).toBe('complete');
+  });
+
+  it(`marks a job failed after ${MAX_ATTEMPTS} failed attempts`, async () => {
+    const database = freshDb();
+    await database.games.put(game('bad', null));
+    runner(database, fakeEngine({ fail: true })).start();
+    await vi.waitFor(async () => {
+      expect((await database.jobs.get(jobId('bad', 'fast')))?.status).toBe('failed');
+    });
+    const job = await database.jobs.get(jobId('bad', 'fast'));
+    expect(job).toMatchObject({ attempts: MAX_ATTEMPTS, lastError: 'engine crashed' });
+  });
+
+  it('pauses: the running job goes back to the queue without counting a try', async () => {
+    const database = freshDb();
+    await database.games.put(game('g', null, { pgnOriginal: '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *' }));
+    const r = runner(database);
+    r.start();
+    await vi.waitFor(() => expect(queueStore.get().current?.progress).toBeTruthy());
+    r.pause();
+    expect(queueStore.get().paused).toBe(true);
+    await vi.waitFor(async () => {
+      expect(await database.jobs.get(jobId('g', 'fast'))).toMatchObject({
+        status: 'queued',
+        attempts: 0,
+      });
+    });
+    r.resume();
+    await vi.waitFor(async () => {
+      expect((await database.jobs.get(jobId('g', 'fast')))?.status).toBe('done');
+    });
+  });
+});

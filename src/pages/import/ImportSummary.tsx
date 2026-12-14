@@ -49,6 +49,8 @@ export function ImportSummary({ result, onMore }: { result: ImportResult; onMore
       </dl>
       {excluded > 0 && <p className={styles.note}>{t('summary.excluded', { count: excluded })}</p>}
       {restored > 0 && <p className={styles.note}>{t('summary.restored', { count: restored })}</p>}
+      {/* Lesson 20: a long queue is better on the computer, or with the phone left open. */}
+      {counts.imported > 5 && <p className={styles.note}>{t('summary.analysisNote')}</p>}
 
       {problems.length > 0 && (
         <ul className={styles.problems}>

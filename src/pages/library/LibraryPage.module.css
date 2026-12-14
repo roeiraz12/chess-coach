@@ -127,6 +127,11 @@
   border: 1px solid var(--color-border);
 }
 
+.analysed {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
 .result {
   flex: none;
   font-weight: 700;

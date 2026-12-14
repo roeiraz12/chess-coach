@@ -5,8 +5,8 @@
  */
 .page {
   --page-height: calc(
-    100dvh - var(--nav-height) - 2 * var(--space-4) - env(safe-area-inset-top) -
-      env(safe-area-inset-bottom)
+    100dvh - var(--nav-height) - var(--queue-height) - 2 * var(--space-4) -
+      env(safe-area-inset-top) - env(safe-area-inset-bottom)
   );
   block-size: var(--page-height);
   display: flex;

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Outlet } from 'react-router';
 import { queueRunner } from '../services/analysis/queue';
+import { reloadOnReset } from '../services/storage/clearAll';
 import { BottomNav } from './BottomNav';
 import { QueueBar } from '../components/QueueBar/QueueBar';
 import styles from './AppShell.module.css';
@@ -12,6 +13,8 @@ export function AppShell() {
     if (typeof Worker === 'undefined') return;
     queueRunner().start();
   }, []);
+  // "Delete all data" in another window: start again from the empty database.
+  useEffect(() => reloadOnReset(), []);
 
   return (
     <div className={styles.shell}>

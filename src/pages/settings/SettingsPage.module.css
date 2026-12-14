@@ -58,3 +58,30 @@
   font-size: 0.875rem;
   color: var(--color-text-muted);
 }
+
+/* Delete all data: a quiet red outline; the red fill is only on the final "yes". */
+.deleteAll {
+  inline-size: 100%;
+  min-block-size: var(--touch-target);
+  border: 2px solid #a1281f;
+  border-radius: var(--radius);
+  background: transparent;
+  color: #a1281f;
+  font-weight: 600;
+}
+
+.confirm {
+  padding: var(--space-3);
+  border: 2px solid #a1281f;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.confirmText {
+  margin: 0 0 var(--space-2);
+  font-weight: 600;
+}
+
+.danger {
+  background: #a1281f;
+}

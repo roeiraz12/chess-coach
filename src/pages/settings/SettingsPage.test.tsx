@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { db, getProfile } from '../../db/db';
+import { db, getProfile, saveProfile } from '../../db/db';
 import { SettingsPage } from './SettingsPage';
 
 function renderPage() {
@@ -36,5 +36,25 @@ describe('settings page', () => {
     await userEvent.click(san);
     await waitFor(() => expect(san).toHaveAttribute('aria-pressed', 'true'));
     expect((await getProfile()).settings.moveNotation).toBe('san');
+  });
+
+  it('deletes all data only after the second tap', async () => {
+    await saveProfile({ chessUsername: 'coach_tester' });
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'מחק את כל הנתונים' }));
+    // The first tap only asks.
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('אי אפשר לבטל');
+    expect((await getProfile()).chessUsername).toBe('coach_tester');
+
+    await userEvent.click(screen.getByRole('button', { name: 'ביטול' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'מחק את כל הנתונים' }));
+    await userEvent.click(screen.getByRole('button', { name: 'כן, מחק הכל' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/'));
+    expect(await db.settings.count()).toBe(0);
+    vi.unstubAllGlobals();
   });
 });

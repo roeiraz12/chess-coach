@@ -21,12 +21,41 @@
   flex: none;
 }
 
-.panel {
-  margin-block-start: var(--space-3);
-  padding: var(--space-3);
+/* Filters: a sheet that rises from the bottom, over the page and the navigation. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  background: rgb(0 0 0 / 35%);
+}
+
+.sheet {
+  inline-size: 100%;
+  max-inline-size: 640px;
+  margin-inline: auto;
+  max-block-size: 85dvh;
+  display: flex;
+  flex-direction: column;
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius) var(--radius) 0 0;
+  padding-block-end: env(safe-area-inset-bottom);
+  box-shadow: 0 -4px 16px rgb(0 0 0 / 15%);
+}
+
+.sheetBody {
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-4) 0;
+}
+
+.sheetFooter {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.sheetFooter > * {
+  flex: 1;
 }
 
 .empty {

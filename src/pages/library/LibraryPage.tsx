@@ -5,6 +5,7 @@ import { db, liveGames } from '../../db/db';
 import { analysedGameIds } from '../../services/analysis/queue';
 import { ChessToken } from '../../components/ChessToken';
 import { exportPgn } from '../../services/library/exportPgn';
+import { monthLabel } from '../../services/import/chesscomLinks';
 import {
   activeFilterCount,
   filterGames,
@@ -102,7 +103,15 @@ export function LibraryPage() {
         </button>
       </div>
 
-      {showFilters && <FilterPanel filters={filters} onChange={setFilters} />}
+      {showFilters && (
+        <FilterSheet
+          filters={filters}
+          games={games}
+          matching={shown.length}
+          onChange={setFilters}
+          onClose={() => setShowFilters(false)}
+        />
+      )}
 
       {shown.length === 0 ? (
         <p className={`${pageStyles.muted} ${styles.noMatch}`}>{t('library.noMatch')}</p>
@@ -148,72 +157,109 @@ function Chips<T extends string>({
   );
 }
 
-function FilterPanel({
+/**
+ * Filters in a sheet over the page (owner's feedback: the inline panel ran past the edges and
+ * the list changing under it could not be seen). The bottom button says how many games match
+ * and closes the sheet. Only the speeds and months found in the library are offered.
+ */
+function FilterSheet({
   filters: f,
+  games,
+  matching,
   onChange,
+  onClose,
 }: {
   filters: LibraryFilters;
+  games: Game[];
+  matching: number;
   onChange: (f: LibraryFilters) => void;
+  onClose: () => void;
 }) {
   const set = (change: Partial<LibraryFilters>) => onChange({ ...f, ...change });
+  const speeds = SPEEDS.filter((sp) => games.some((g) => g.speed === sp));
+  const months = [...new Set(games.flatMap((g) => (g.date ? [g.date.slice(0, 7)] : [])))]
+    .sort()
+    .reverse();
+  const month = f.from && f.from === f.to ? f.from : '';
+
   return (
-    <div className={styles.panel}>
-      <Chips
-        label="library.color"
-        options={[
-          { value: 'all', label: 'library.all' },
-          { value: 'white', label: 'library.white' },
-          { value: 'black', label: 'library.black' },
-        ]}
-        isOn={(v) => f.color === v}
-        onPick={(color) => set({ color })}
-      />
-      <Chips
-        label="library.outcome"
-        options={[
-          { value: 'all', label: 'library.all' },
-          { value: 'win', label: 'library.win' },
-          { value: 'loss', label: 'library.loss' },
-          { value: 'draw', label: 'library.draw' },
-        ]}
-        isOn={(v) => f.outcome === v}
-        onPick={(outcome) => set({ outcome })}
-      />
-      <Chips
-        label="library.speeds"
-        options={SPEEDS.map((s) => ({ value: s, label: `speed.${s}` as StringKey }))}
-        isOn={(v) => f.speeds.includes(v)}
-        onPick={(s) =>
-          set({ speeds: f.speeds.includes(s) ? f.speeds.filter((x) => x !== s) : [...f.speeds, s] })
-        }
-      />
-      <fieldset className={controls.group}>
-        <legend className={controls.label}>{t('library.months')}</legend>
-        <div className={controls.row}>
-          <input
-            type="month"
-            className={controls.input}
-            aria-label={t('wizard.from')}
-            value={f.from}
-            onChange={(e) => set({ from: e.target.value })}
+    <div className={styles.backdrop} onClick={onClose}>
+      <div
+        className={styles.sheet}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('library.filter')}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className={styles.sheetBody}>
+          <Chips
+            label="library.color"
+            options={[
+              { value: 'all', label: 'library.all' },
+              { value: 'white', label: 'library.white' },
+              { value: 'black', label: 'library.black' },
+            ]}
+            isOn={(v) => f.color === v}
+            onPick={(color) => set({ color })}
           />
-          <input
-            type="month"
-            className={controls.input}
-            aria-label={t('wizard.to')}
-            value={f.to}
-            onChange={(e) => set({ to: e.target.value })}
+          <Chips
+            label="library.outcome"
+            options={[
+              { value: 'all', label: 'library.all' },
+              { value: 'win', label: 'library.win' },
+              { value: 'loss', label: 'library.loss' },
+              { value: 'draw', label: 'library.draw' },
+            ]}
+            isOn={(v) => f.outcome === v}
+            onPick={(outcome) => set({ outcome })}
           />
+          {speeds.length > 1 && (
+            <Chips
+              label="library.speeds"
+              options={speeds.map((sp) => ({ value: sp, label: `speed.${sp}` as StringKey }))}
+              isOn={(v) => f.speeds.includes(v)}
+              onPick={(sp) =>
+                set({
+                  speeds: f.speeds.includes(sp)
+                    ? f.speeds.filter((x) => x !== sp)
+                    : [...f.speeds, sp],
+                })
+              }
+            />
+          )}
+          {months.length > 1 && (
+            <div className={controls.group}>
+              <label htmlFor="lib-month" className={controls.label}>
+                {t('library.month')}
+              </label>
+              <select
+                id="lib-month"
+                className={controls.input}
+                value={month}
+                onChange={(e) => set({ from: e.target.value, to: e.target.value })}
+              >
+                <option value="">{t('library.allMonths')}</option>
+                {months.map((m) => (
+                  <option key={m} value={m}>
+                    {monthLabel(m)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
-      </fieldset>
-      <div className={controls.row}>
-        <button
-          type="button"
-          className={controls.secondary}
-          onClick={() => onChange({ ...NO_LIBRARY_FILTERS, query: f.query })}
-        >
-          {t('library.clear')}
-        </button>
+        <div className={`${controls.row} ${styles.sheetFooter}`}>
+          <button
+            type="button"
+            className={controls.secondary}
+            onClick={() => onChange({ ...NO_LIBRARY_FILTERS, query: f.query })}
+          >
+            {t('library.clear')}
+          </button>
+          <button type="button" className={controls.primary} onClick={onClose}>
+            {t('library.showGames', { count: matching })}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -1,0 +1,40 @@
+.stage {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  perspective: 120px;
+}
+
+.piece {
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--color-primary);
+  font-variant-emoji: text;
+  text-shadow:
+    0 0 6px color-mix(in srgb, var(--color-primary) 60%, transparent),
+    0 0 12px color-mix(in srgb, var(--color-primary) 30%, transparent);
+  animation: turn 2.4s linear infinite;
+}
+
+.still .piece {
+  animation: none;
+  opacity: 0.5;
+  text-shadow: none;
+}
+
+@keyframes turn {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .piece {
+    animation-duration: 8s;
+  }
+}

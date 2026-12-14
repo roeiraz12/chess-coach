@@ -187,7 +187,17 @@ export class QueueRunner {
       next: () => void ensureJobs(this.database).then(() => this.poke()),
       error: () => undefined,
     });
-    this.unsubscribe = () => sub.unsubscribe();
+    // The app may be open twice (a browser tab and the installed app). Only one window runs the
+    // queue (the lock), so a stop pressed in the other window arrives here through localStorage.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === PAUSED_KEY) this.applyPaused(e.newValue === '1');
+    };
+    const hasWindow = typeof window !== 'undefined';
+    if (hasWindow) window.addEventListener('storage', onStorage);
+    this.unsubscribe = () => {
+      sub.unsubscribe();
+      if (hasWindow) window.removeEventListener('storage', onStorage);
+    };
     const run = () => this.loop();
     this.loopDone = this.locks
       ? this.locks.request('chess-coach-analysis', run).then(() => undefined)
@@ -202,14 +212,14 @@ export class QueueRunner {
     this.signal();
   }
 
+  /** Pauses the queue in every open window of the app. */
   pause() {
     try {
       localStorage.setItem(PAUSED_KEY, '1');
     } catch {
       // private mode: pause only for this session
     }
-    setState({ paused: true });
-    this.currentAbort?.abort();
+    this.applyPaused(true);
   }
 
   resume() {
@@ -218,8 +228,13 @@ export class QueueRunner {
     } catch {
       // ignore
     }
-    setState({ paused: false });
-    this.signal();
+    this.applyPaused(false);
+  }
+
+  private applyPaused(paused: boolean) {
+    setState({ paused });
+    if (paused) this.currentAbort?.abort();
+    else this.signal();
   }
 
   async stop() {

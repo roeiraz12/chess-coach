@@ -185,3 +185,19 @@ describe('QueueRunner', () => {
     });
   });
 });
+
+describe('stop from another window', () => {
+  it('pauses this runner when the other window writes the stop to localStorage', async () => {
+    const database = freshDb();
+    const r = runner(database);
+    r.start();
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'chess-coach:queue-paused', newValue: '1' }),
+    );
+    expect(queueStore.get().paused).toBe(true);
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'chess-coach:queue-paused', newValue: null }),
+    );
+    expect(queueStore.get().paused).toBe(false);
+  });
+});

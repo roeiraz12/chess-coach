@@ -1,38 +1,48 @@
+.status {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-3) var(--space-1);
+  min-block-size: 44px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 0.875rem;
+  overflow: hidden;
+}
+
 .bar {
   position: fixed;
   inset-inline: 0;
   inset-block-end: calc(var(--nav-height) + env(safe-area-inset-bottom));
   block-size: var(--queue-height);
   z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding-inline: var(--space-4);
-  border: 0;
   border-block-start: 1px solid var(--color-border);
-  background: var(--color-bg);
-  color: var(--color-text);
-  font-size: 0.8125rem;
-  overflow: hidden;
 }
 
 .fill {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
-  background: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
   transition: inline-size 0.5s ease;
 }
 
 .text {
   position: relative;
   flex: 1;
-  text-align: start;
   font-variant-numeric: tabular-nums;
 }
 
 .action {
   position: relative;
+  flex: none;
+  min-inline-size: 72px;
+  block-size: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
   font-weight: 700;
-  color: var(--color-primary);
+  font-size: 0.875rem;
 }

@@ -166,6 +166,8 @@ function DeleteAll() {
       className={`${controls.group} ${styles.confirm}`}
       role="alertdialog"
       aria-labelledby="del-q"
+      // The question opens at the bottom of the page: bring its buttons above the bars.
+      ref={(el) => el?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })}
     >
       <p id="del-q" className={styles.confirmText}>
         {t('settings.deleteAllQuestion')}

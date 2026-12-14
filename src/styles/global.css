@@ -12,6 +12,11 @@ body {
   height: 100%;
 }
 
+/* Anything scrolled into view stops above the fixed analysis bar and bottom navigation. */
+html {
+  scroll-padding-block-end: calc(var(--nav-height) + var(--queue-height) + var(--space-2));
+}
+
 body {
   font-family: var(--font-body);
   font-size: var(--font-size-body);

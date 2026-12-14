@@ -157,3 +157,18 @@ describe.skipIf(privateFiles.length === 0)('private monthly file', () => {
     }
   });
 });
+
+describe('reading a big file in pieces', () => {
+  it('finds the same games as one piece would, and reports progress up to 100%', () => {
+    const one = read('chesscom-single.pgn').trim();
+    const big = Array.from({ length: 40 }, () => one).join('\n\n'); // > 16KB: several pieces
+    expect(big.length).toBeGreaterThan(16 * 1024 * 2);
+    const progress: number[] = [];
+    const games = parseGames(big, (fraction) => progress.push(fraction));
+    expect(games).toHaveLength(40);
+    expect(games.every((g) => g.ok)).toBe(true);
+    expect(progress.length).toBeGreaterThan(1);
+    expect(progress.at(-1)).toBe(1);
+    expect(games[39]).toEqual({ ...parseGames(one)[0], index: 39 });
+  });
+});

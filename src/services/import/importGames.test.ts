@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { ChessCoachDb, liveGames } from '../../db/db';
+import { parseInWorker } from '../pgn/parseInWorker';
 import type { ImportFilters } from '../../model/types';
 import {
   fillUserColors,
@@ -168,6 +169,23 @@ describe('importGames', () => {
 });
 
 // The owner's monthly file (gitignored); CI skips this.
+describe('import progress', () => {
+  it('reads with the given parser, then reports checking and saving', async () => {
+    const seen: string[] = [];
+    const r = await importGames(
+      read('multi.pgn'),
+      opts({
+        parse: (text, onProgress) => parseInWorker(text, onProgress),
+        onProgress: (p) => seen.push(p.phase),
+      }),
+      freshDb(),
+    );
+    expect(total(r.batch.counts)).toBe(3);
+    expect(seen[0]).toBe('read');
+    expect(seen.filter((p) => p === 'save')).toHaveLength(3);
+  });
+});
+
 describe.skipIf(privateFiles.length === 0)('private monthly file', () => {
   it('every game gets one outcome; a re-import makes all duplicates', async () => {
     for (const text of privateFiles) {

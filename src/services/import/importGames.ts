@@ -11,7 +11,7 @@ import type {
 } from '../../model/types';
 import { normalizedGameKey, sha256Hex, uuidV5 } from '../pgn/hash';
 import { fieldsFromHeaders, type HeaderFields } from '../pgn/headers';
-import { parseGames, type ParseError } from '../pgn/parse';
+import { parseGames, type ParsedGame, type ParseError } from '../pgn/parse';
 import { mainline } from '../pgn/tree';
 import { SHORT_GAME_PLIES } from './config';
 
@@ -49,6 +49,18 @@ export interface ImportOptions {
   /** The user's Chess.com name: decides userColor. */
   username: string | null;
   now?: Date;
+  /** How the text is read: here (default, fine for a few games) or parseInWorker for files. */
+  parse?: (
+    text: string,
+    onProgress: (fraction: number) => void,
+  ) => ParsedGame[] | Promise<ParsedGame[]>;
+  /** Reading (in the worker), then checking and saving the games. Fraction 0–1. */
+  onProgress?: (progress: ImportProgress) => void;
+}
+
+export interface ImportProgress {
+  phase: 'read' | 'save';
+  fraction: number;
 }
 
 /** Filters that let every game through: used for a single pasted game. */
@@ -109,13 +121,16 @@ export async function importGames(
 ): Promise<ImportResult> {
   const now = (options.now ?? new Date()).toISOString();
   const batchId = crypto.randomUUID();
-  const parsed = parseGames(text);
+  const report = options.onProgress ?? (() => undefined);
+  const parse = options.parse ?? parseGames;
+  const parsed = await parse(text, (fraction) => report({ phase: 'read', fraction }));
   const items: ImportItem[] = [];
   const candidates: { item: ImportItem; game: Game }[] = [];
 
   // 1. Read, classify and hash every game. Done before the database transaction:
   //    Web Crypto awaits inside a Dexie transaction would end it early.
-  for (const p of parsed) {
+  for (const [i, p] of parsed.entries()) {
+    report({ phase: 'save', fraction: i / Math.max(1, parsed.length) });
     if (!p.ok) {
       items.push({
         index: p.index,

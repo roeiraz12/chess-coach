@@ -2,9 +2,10 @@ import {
   emptyHeaders,
   makePgn,
   parseComment,
-  parsePgn,
+  PgnParser,
   startingPosition,
   type ChildNode,
+  type Game as PgnGame,
   type PgnNodeData,
 } from 'chessops/pgn';
 import { parseSan } from 'chessops/san';
@@ -72,76 +73,95 @@ function clockOf(comments: string[] | undefined): number | undefined {
   return undefined;
 }
 
+/** Text is fed to the parser in pieces of this size, so progress can be reported. */
+const CHUNK = 16 * 1024;
+
 /**
  * Splits a PGN text into games and checks every move, including variations. Chess rules and PGN
  * syntax come from chessops; this only shapes the result.
+ *
+ * `onProgress` gets the share of the text read so far (0–1) and the number of games found.
+ * Big files are read in a Web Worker (parseInWorker.ts), so this never freezes the screen.
  */
-export function parseGames(text: string): ParsedGame[] {
-  return parsePgn(text, emptyHeaders).map((game, index): ParsedGame => {
-    const headers = Object.fromEntries(game.headers);
-    if (game.headers.size === 0 && game.moves.children.length === 0) {
-      return { ok: false, index, headers, error: { kind: 'empty' } };
-    }
-    const start = startingPosition(game.headers);
-    if (start.isErr) {
-      return { ok: false, index, headers, error: { kind: 'bad-start-position' } };
-    }
-    const startPos = start.unwrap();
-    const chess960 = /960/.test(game.headers.get('Variant') ?? '');
-    const nodes: Record<string, TreeNode> = {};
-    nodes[ROOT_ID] = {
-      id: ROOT_ID,
-      parentId: null,
-      ply: 0,
-      san: '',
-      uci: '',
-      fen: makeFen(startPos.toSetup()),
-      moveNumber: '',
-      comment: commentText(game.comments),
-      nags: [],
-      children: [],
-    };
-    let counter = 0;
+export function parseGames(
+  text: string,
+  onProgress?: (fraction: number, games: number) => void,
+): ParsedGame[] {
+  const out: ParsedGame[] = [];
+  // NaN budget: no size limit, like chessops' own parsePgn.
+  const parser = new PgnParser((game) => out.push(toParsed(game, out.length)), emptyHeaders, NaN);
+  for (let i = 0; i < text.length; i += CHUNK) {
+    parser.parse(text.slice(i, i + CHUNK), { stream: true });
+    onProgress?.(Math.min(1, (i + CHUNK) / text.length), out.length);
+  }
+  parser.parse(''); // end of text: emits the last game
+  return out;
+}
 
-    const addChildren = (
-      parent: TreeNode,
-      pos: Position,
-      children: ChildNode<PgnNodeData>[],
-    ): void => {
-      for (const child of children) {
-        const before = pos.clone();
-        const label = `${moveNumber(before)} ${child.data.san}`;
-        const move = parseSan(before, child.data.san);
-        if (!move || !('from' in move)) throw new IllegalMove(label);
-        const after = before.clone();
-        after.play(move);
-        const node: TreeNode = {
-          id: `n${++counter}`,
-          parentId: parent.id,
-          ply: parent.ply + 1,
-          san: child.data.san,
-          uci: standardUci(before, move, chess960),
-          fen: makeFen(after.toSetup()),
-          moveNumber: moveNumber(before),
-          comment: commentText(child.data.comments),
-          clockMs: clockOf(child.data.comments),
-          nags: child.data.nags ?? [],
-          children: [],
-        };
-        nodes[node.id] = node;
-        parent.children.push(node.id);
-        addChildren(node, after, child.children);
-      }
-    };
+function toParsed(game: PgnGame<PgnNodeData>, index: number): ParsedGame {
+  const headers = Object.fromEntries(game.headers);
+  if (game.headers.size === 0 && game.moves.children.length === 0) {
+    return { ok: false, index, headers, error: { kind: 'empty' } };
+  }
+  const start = startingPosition(game.headers);
+  if (start.isErr) {
+    return { ok: false, index, headers, error: { kind: 'bad-start-position' } };
+  }
+  const startPos = start.unwrap();
+  const chess960 = /960/.test(game.headers.get('Variant') ?? '');
+  const nodes: Record<string, TreeNode> = {};
+  nodes[ROOT_ID] = {
+    id: ROOT_ID,
+    parentId: null,
+    ply: 0,
+    san: '',
+    uci: '',
+    fen: makeFen(startPos.toSetup()),
+    moveNumber: '',
+    comment: commentText(game.comments),
+    nags: [],
+    children: [],
+  };
+  let counter = 0;
 
-    try {
-      addChildren(nodes[ROOT_ID], startPos, game.moves.children);
-    } catch (e) {
-      if (e instanceof IllegalMove) {
-        return { ok: false, index, headers, error: { kind: 'illegal-move', move: e.move } };
-      }
-      throw e;
+  const addChildren = (
+    parent: TreeNode,
+    pos: Position,
+    children: ChildNode<PgnNodeData>[],
+  ): void => {
+    for (const child of children) {
+      const before = pos.clone();
+      const label = `${moveNumber(before)} ${child.data.san}`;
+      const move = parseSan(before, child.data.san);
+      if (!move || !('from' in move)) throw new IllegalMove(label);
+      const after = before.clone();
+      after.play(move);
+      const node: TreeNode = {
+        id: `n${++counter}`,
+        parentId: parent.id,
+        ply: parent.ply + 1,
+        san: child.data.san,
+        uci: standardUci(before, move, chess960),
+        fen: makeFen(after.toSetup()),
+        moveNumber: moveNumber(before),
+        comment: commentText(child.data.comments),
+        clockMs: clockOf(child.data.comments),
+        nags: child.data.nags ?? [],
+        children: [],
+      };
+      nodes[node.id] = node;
+      parent.children.push(node.id);
+      addChildren(node, after, child.children);
     }
-    return { ok: true, index, headers, tree: { rootId: ROOT_ID, nodes }, pgn: makePgn(game) };
-  });
+  };
+
+  try {
+    addChildren(nodes[ROOT_ID], startPos, game.moves.children);
+  } catch (e) {
+    if (e instanceof IllegalMove) {
+      return { ok: false, index, headers, error: { kind: 'illegal-move', move: e.move } };
+    }
+    throw e;
+  }
+  return { ok: true, index, headers, tree: { rootId: ROOT_ID, nodes }, pgn: makePgn(game) };
 }

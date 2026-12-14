@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { getProfile, saveProfile } from '../../db/db';
 import { useProfile } from '../../hooks/useProfile';
-import { fillUserColors, importGames, type ImportResult } from '../../services/import/importGames';
+import {
+  fillUserColors,
+  importGames,
+  type ImportProgress,
+  type ImportResult,
+} from '../../services/import/importGames';
+import { parseInWorker } from '../../services/pgn/parseInWorker';
 import {
   currentMonth,
   monthArchiveUrl,
@@ -76,6 +82,7 @@ function Wizard({ profile }: { profile: LocalProfile }) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [settings, setSettings] = useState(() => initialSettings(profile));
   const [result, setResult] = useState<ImportResult | null>(null);
+  const [progress, setProgress] = useState<ImportProgress | null>(null);
 
   if (result) {
     return (
@@ -124,15 +131,23 @@ function Wizard({ profile }: { profile: LocalProfile }) {
         <StepUpload
           settings={settings}
           onPrev={() => setStep(2)}
+          progress={progress}
           onImport={async (text, fileName) => {
-            setResult(
-              await importGames(text, {
-                source: 'file',
-                fileName,
-                filters: toFilters(settings),
-                username: settings.username.trim(),
-              }),
-            );
+            try {
+              setResult(
+                await importGames(text, {
+                  source: 'file',
+                  fileName,
+                  filters: toFilters(settings),
+                  username: settings.username.trim(),
+                  // Hundreds of games: read them in a worker, so the screen stays responsive.
+                  parse: parseInWorker,
+                  onProgress: setProgress,
+                }),
+              );
+            } finally {
+              setProgress(null);
+            }
           }}
         />
       )}
@@ -368,14 +383,20 @@ interface Chosen {
   games: number;
 }
 
+/** Reading is the first half of the bar, checking and saving the second. */
+const progressPct = (p: ImportProgress) =>
+  Math.round(p.phase === 'read' ? p.fraction * 50 : 50 + p.fraction * 50);
+
 function StepUpload({
   settings,
   onPrev,
   onImport,
+  progress,
 }: {
   settings: WizardSettings;
   onPrev: () => void;
   onImport: (text: string, fileName?: string) => Promise<void>;
+  progress: ImportProgress | null;
 }) {
   const [files, setFiles] = useState<Chosen[]>([]);
   const [text, setText] = useState('');
@@ -471,8 +492,18 @@ function StepUpload({
         </div>
       )}
 
+      {busy && progress && (
+        <div className={styles.progress}>
+          <span>
+            {t(progress.phase === 'read' ? 'import.reading' : 'import.saving', {
+              pct: progressPct(progress),
+            })}
+          </span>
+          <progress max={100} value={progressPct(progress)} />
+        </div>
+      )}
       <div className={controls.row}>
-        <button type="button" className={controls.secondary} onClick={onPrev}>
+        <button type="button" className={controls.secondary} onClick={onPrev} disabled={busy}>
           {t('wizard.prev')}
         </button>
         <button type="button" className={controls.primary} disabled={!ready || busy} onClick={run}>

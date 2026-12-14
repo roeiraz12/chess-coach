@@ -34,6 +34,8 @@
   "import.many": "ייבא מספר משחקים",
   "import.manyHint": "קובץ חודשי מ-Chess.com",
   "import.working": "מייבא…",
+  "import.reading": "קורא משחקים… {pct}%",
+  "import.saving": "בודק ושומר… {pct}%",
   "import.noGame": "לא נמצא משחק בטקסט",
   "import.error.illegal-move": "מסע לא חוקי",
   "import.error.bad-start-position": "עמדת פתיחה לא תקינה",

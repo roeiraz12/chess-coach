@@ -148,3 +148,18 @@
   color: var(--color-text-muted);
   font-size: 1.25rem;
 }
+
+/* Import progress (A2): text over a full-width bar. */
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-block-end: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress progress {
+  inline-size: 100%;
+  block-size: 10px;
+  accent-color: var(--color-primary);
+}

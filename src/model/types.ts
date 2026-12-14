@@ -192,20 +192,38 @@ export interface MoveAnalysis {
   evalAfter: Eval;
   winPctBefore: number;
   winPctAfter: number;
-  moveAccuracy: number;
-  classification: Classification;
+  /** Filled by classification in A3; absent in A2. */
+  moveAccuracy?: number;
+  classification?: Classification;
   isBook: boolean;
   isOnlyMove: boolean;
   tags: TacticalTheme[];
   openingPrincipleFlags: OpeningPrincipleFlag[];
   opportunities: Opportunity[];
-  phase: GamePhase;
+  phase?: GamePhase; // A3
   underTimePressure: boolean | null; // null without clock times
   lines?: EngineLine[]; // critical positions only (MultiPV 3)
   depth: number;
   nodes: number;
   timeSpentMs?: number;
   explanationStatus: 'none' | 'template' | 'llm';
+}
+
+/**
+ * Engine result for one main-line position (A2): ply 0 is the start position.
+ * Saved after every position, so an analysis resumes where it stopped. The board reads it
+ * directly (eval bar, blue arrow); `moves` is derived from consecutive positions.
+ */
+export interface PositionEval {
+  ply: number;
+  /** null when the game is over in this position (mate or stalemate): no engine search. */
+  bestUci: Uci | null;
+  lineUci: Uci[];
+  eval: Eval; // a delivered mate is { kind: 'mate', value: 0 }; winPct says who won
+  winPct: number; // White's win%, 0–100
+  depth: number;
+  /** Pass 2 (MultiPV 3), only before critical moves. */
+  lines?: EngineLine[];
 }
 
 export interface SideCounts {
@@ -226,6 +244,7 @@ export interface GameAnalysis extends SyncMeta {
   /** 'partial': stopped midway, continues from lastAnalyzedPly. Queue state lives in AnalysisJob. */
   status: 'partial' | 'complete' | 'failed';
   lastAnalyzedPly: number;
+  positions: PositionEval[];
   moves: MoveAnalysis[];
   finalLineUci: Uci[]; // engine line after the last move; empty after mate or stalemate
   accuracyWhite?: number;

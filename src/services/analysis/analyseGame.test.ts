@@ -1,0 +1,149 @@
+import 'fake-indexeddb/auto';
+import { describe, expect, it } from 'vitest';
+import { ChessCoachDb } from '../../db/db';
+import type { EngineId, Eval, Game } from '../../model/types';
+import { AbortError, isAbort, type AnalyseOptions } from '../engine/engineService';
+import { analyseGame, findAnalysis } from './analyseGame';
+
+// 3...Nf6?? lets White mate at once. Positions: ply 0 (start) to ply 7 (after Qxf7#).
+const SCHOLAR = '1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0';
+const AFTER_NF6 = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4';
+
+let n = 0;
+const freshDb = () => new ChessCoachDb(`analysis-test-${++n}`);
+
+function game(extra: Partial<Game> = {}): Game {
+  return {
+    id: 'g1',
+    pgnOriginal: SCHOLAR,
+    pgnHash: 'h1',
+    source: 'paste',
+    platform: 'chess.com',
+    white: 'me',
+    black: 'them',
+    userColor: 'black',
+    result: '1-0',
+    date: null,
+    speed: 'blitz',
+    variant: 'standard',
+    excludedFromStats: false,
+    tags: [],
+    ownerId: null,
+    createdAt: '2026-12-14T00:00:00.000Z',
+    updatedAt: '2026-12-14T00:00:00.000Z',
+    deletedAt: null,
+    ...extra,
+  };
+}
+
+const ENGINE: EngineId = {
+  name: 'stockfish',
+  version: '19.0.1',
+  build: 'lite-single',
+  nnueNet: 'nn-test.nnue',
+};
+
+/** Equal everywhere, except after 3...Nf6 where White mates in one. */
+function fakeEngine() {
+  const calls: { fen: string; multiPv: number }[] = [];
+  return {
+    calls,
+    engineId: () => Promise.resolve(ENGINE),
+    analyse(fen: string, options: AnalyseOptions) {
+      if (options.signal?.aborted) return Promise.reject(new AbortError());
+      const multiPv = options.multiPv ?? 1;
+      calls.push({ fen, multiPv });
+      const ev: Eval = fen === AFTER_NF6 ? { kind: 'mate', value: 1 } : { kind: 'cp', value: 0 };
+      const lines = Array.from({ length: multiPv }, () => ({ uciMoves: ['a2a3'], eval: ev }));
+      return Promise.resolve({ bestmove: 'a2a3', lines, depth: 10 });
+    },
+  };
+}
+
+describe('analyseGame', () => {
+  it('analyses every position, then re-checks the critical one with 3 lines', async () => {
+    const database = freshDb();
+    const engine = fakeEngine();
+    const a = await analyseGame({ game: game(), profile: 'fast', engine, database });
+
+    expect(a.status).toBe('complete');
+    expect(a.positions).toHaveLength(8);
+    // The final position is mate: no engine search, White won.
+    expect(a.positions[7]).toMatchObject({
+      bestUci: null,
+      winPct: 100,
+      eval: { kind: 'mate', value: 0 },
+    });
+    // 7 searches in pass 1, 1 in pass 2: the position before 3...Nf6 (ply 5).
+    expect(engine.calls.filter((c) => c.multiPv === 1)).toHaveLength(7);
+    expect(engine.calls.filter((c) => c.multiPv === 3)).toHaveLength(1);
+    expect(a.positions[5]?.lines).toHaveLength(3);
+
+    expect(a.moves).toHaveLength(7);
+    const nf6 = a.moves[5]!;
+    expect(nf6).toMatchObject({ ply: 6, playedUci: 'g8f6', isUserMove: true });
+    expect(nf6.winPctAfter).toBeGreaterThan(90);
+    expect(a.nodesPerPosition).toBe(100_000);
+
+    expect((await findAnalysis('g1', 'fast', database))?.id).toBe(a.id);
+    expect(await findAnalysis('g1', 'deep', database)).toBeUndefined();
+  });
+
+  it('saves after every position and resumes where it stopped', async () => {
+    const database = freshDb();
+    const controller = new AbortController();
+    const first = fakeEngine();
+    await expect(
+      analyseGame({
+        game: game(),
+        profile: 'balanced',
+        engine: first,
+        database,
+        signal: controller.signal,
+        onProgress: ({ done }) => {
+          if (done === 3) controller.abort();
+        },
+      }),
+    ).rejects.toSatisfy(isAbort);
+
+    const saved = await findAnalysis('g1', 'balanced', database);
+    expect(saved).toMatchObject({ status: 'partial', lastAnalyzedPly: 2 });
+    expect(saved?.positions).toHaveLength(3);
+
+    const second = fakeEngine();
+    const a = await analyseGame({ game: game(), profile: 'balanced', engine: second, database });
+    expect(a.status).toBe('complete');
+    // Positions 3–6 in pass 1 (7 is mate), then the critical one.
+    expect(second.calls).toHaveLength(5);
+
+    // Already complete: no more searches.
+    const third = fakeEngine();
+    await analyseGame({ game: game(), profile: 'balanced', engine: third, database });
+    expect(third.calls).toHaveLength(0);
+  });
+
+  it('reports progress, and the total grows when pass 2 starts', async () => {
+    const seen: string[] = [];
+    await analyseGame({
+      game: game(),
+      profile: 'fast',
+      engine: fakeEngine(),
+      database: freshDb(),
+      onProgress: (p) => seen.push(`${p.pass}:${p.done}/${p.total}`),
+    });
+    expect(seen[0]).toBe('1:1/8');
+    expect(seen).toContain('1:8/8');
+    expect(seen.at(-1)).toBe('2:9/9');
+  });
+
+  it('refuses variants', async () => {
+    await expect(
+      analyseGame({
+        game: game({ variant: 'chess960' }),
+        profile: 'fast',
+        engine: fakeEngine(),
+        database: freshDb(),
+      }),
+    ).rejects.toThrow('unsupported variant');
+  });
+});

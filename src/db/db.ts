@@ -1,5 +1,12 @@
 import { Dexie, type EntityTable } from 'dexie';
-import type { Game, ImportBatch, LocalProfile, UserSettings } from '../model/types';
+import type {
+  AnalysisJob,
+  Game,
+  GameAnalysis,
+  ImportBatch,
+  LocalProfile,
+  UserSettings,
+} from '../model/types';
 
 /**
  * The local database (IndexedDB through Dexie). ADR-0005.
@@ -7,13 +14,17 @@ import type { Game, ImportBatch, LocalProfile, UserSettings } from '../model/typ
  * Schema v1 (A1): games, importBatches, settings. Move trees are not stored in A1: the tree is
  * rebuilt from pgnOriginal when a game opens. The moveTrees table comes with saved variations (A5).
  *
- * Changing the schema later: add `this.version(2).stores({...}).upgrade(...)` below v1;
- * never edit v1, or existing users lose their data.
+ * Schema v2 (A2): analyses (one per game and level) and jobs (the background queue).
+ *
+ * Changing the schema later: add a new `this.version(n)` below the last one;
+ * never edit an old version, or existing users lose their data.
  */
 export class ChessCoachDb extends Dexie {
   games!: EntityTable<Game, 'id'>;
   importBatches!: EntityTable<ImportBatch, 'id'>;
   settings!: EntityTable<LocalProfile, 'id'>;
+  analyses!: EntityTable<GameAnalysis, 'id'>;
+  jobs!: EntityTable<AnalysisJob, 'id'>;
 
   constructor(name = 'chess-coach') {
     super(name);
@@ -22,6 +33,11 @@ export class ChessCoachDb extends Dexie {
       games: 'id, &pgnHash, date, importBatchId',
       importBatches: 'id, startedAt',
       settings: 'id',
+    });
+    // New tables only, so no upgrade function is needed. [a+b] = compound index.
+    this.version(2).stores({
+      analyses: 'id, gameId, [gameId+profile]',
+      jobs: 'id, gameId, status, priority',
     });
   }
 }

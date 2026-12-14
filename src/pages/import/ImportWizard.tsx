@@ -350,7 +350,8 @@ function StepUpload({
             : t('wizard.chooseFile')}
           <input
             type="file"
-            accept=".pgn,text/plain,application/x-chess-pgn"
+            // No `accept`: Android knows no type for .pgn and greys the file out.
+            // Any file can be chosen; text that is not PGN is reported in the summary.
             multiple
             className={styles.fileInput}
             onChange={(e) => setFiles([...(e.target.files ?? [])])}

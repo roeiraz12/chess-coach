@@ -147,9 +147,29 @@ describe('QueueRunner', () => {
   it('pauses: the running job goes back to the queue without counting a try', async () => {
     const database = freshDb();
     await database.games.put(game('g', null, { pgnOriginal: '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *' }));
-    const r = runner(database);
+    // An engine that answers the first position, then waits until released (or aborted),
+    // so the pause always lands in the middle of the job, however fast the machine is.
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const quick = fakeEngine();
+    let searches = 0;
+    const engine = {
+      engineId: quick.engineId,
+      async analyse(fen: string, o: AnalyseOptions) {
+        if (++searches > 1) {
+          await Promise.race([
+            gate,
+            new Promise((_, reject) =>
+              o.signal?.addEventListener('abort', () => reject(new AbortError())),
+            ),
+          ]);
+        }
+        return quick.analyse(fen, o);
+      },
+    };
+    const r = runner(database, engine as ReturnType<typeof fakeEngine>);
     r.start();
-    await vi.waitFor(() => expect(queueStore.get().current?.progress).toBeTruthy());
+    await vi.waitFor(() => expect(queueStore.get().current?.progress?.done).toBe(1));
     r.pause();
     expect(queueStore.get().paused).toBe(true);
     await vi.waitFor(async () => {
@@ -158,6 +178,7 @@ describe('QueueRunner', () => {
         attempts: 0,
       });
     });
+    release();
     r.resume();
     await vi.waitFor(async () => {
       expect((await database.jobs.get(jobId('g', 'fast')))?.status).toBe('done');

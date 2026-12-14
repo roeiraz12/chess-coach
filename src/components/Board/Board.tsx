@@ -18,6 +18,8 @@ export interface BoardProps {
   lastMove?: string;
   /** UCI of the next move: a grey arrow (lesson 12). */
   nextMove?: string;
+  /** UCI of the engine's best move here: a blue arrow with ★ (lesson 12). */
+  bestMove?: string;
   onMove: (from: string, to: string) => void;
 }
 
@@ -49,12 +51,17 @@ export function Board(props: BoardProps) {
     return () => ground.current?.destroy();
   }, []);
 
-  const { fen, orientation, turnColor, check, dests, lastMove, nextMove } = props;
+  const { fen, orientation, turnColor, check, dests, lastMove, nextMove, bestMove } = props;
   useEffect(() => {
     const squares = (uci: string) => [uci.slice(0, 2), uci.slice(2, 4)] as [Key, Key];
-    const shapes: DrawShape[] = nextMove
-      ? [{ orig: squares(nextMove)[0], dest: squares(nextMove)[1], brush: 'paleGrey' }]
-      : [];
+    const arrow = (uci: string, brush: string): DrawShape => {
+      const [orig, dest] = squares(uci);
+      return { orig, dest, brush };
+    };
+    const shapes: DrawShape[] = [];
+    // When the next move is also the best one, a single blue arrow (lesson 12).
+    if (nextMove && nextMove !== bestMove) shapes.push(arrow(nextMove, 'paleGrey'));
+    if (bestMove) shapes.push({ ...arrow(bestMove, 'blue'), label: { text: '★' } });
     ground.current?.set({
       fen,
       orientation,
@@ -64,7 +71,7 @@ export function Board(props: BoardProps) {
       movable: { color: turnColor, dests },
       drawable: { autoShapes: shapes },
     });
-  }, [fen, orientation, turnColor, check, dests, lastMove, nextMove]);
+  }, [fen, orientation, turnColor, check, dests, lastMove, nextMove, bestMove]);
 
   return (
     <div className={styles.wrap} dir="ltr">

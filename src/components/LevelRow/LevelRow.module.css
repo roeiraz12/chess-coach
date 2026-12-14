@@ -1,0 +1,72 @@
+.row {
+  flex: none;
+  display: flex;
+  gap: var(--space-1);
+  min-block-size: var(--touch-target);
+}
+
+.arrow,
+.middle {
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  line-height: 1.1;
+}
+
+.arrow {
+  flex: none;
+  inline-size: 84px;
+  font-size: 0.875rem;
+}
+
+.arrow:disabled {
+  opacity: 0.35;
+}
+
+.label {
+  font-size: 0.75rem;
+}
+
+.middle {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  padding-block: var(--space-1);
+}
+
+.middle:disabled {
+  opacity: 1;
+}
+
+.level {
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+
+.status {
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 4px;
+  background: var(--color-border);
+}
+
+.fill {
+  display: block;
+  block-size: 100%;
+  background: var(--color-primary);
+  transition: inline-size 0.3s ease;
+}

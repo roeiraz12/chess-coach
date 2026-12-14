@@ -21,7 +21,7 @@ function fakeEngine(log: string[], options: FakeOptions = {}): UciTransport {
       log.push(command);
       if (command === 'uci') {
         reply('id name Stockfish 19 Lite');
-        reply('info string Using nn-0123abcd.nnue');
+        reply('option name EvalFile type string default nn-0123abcd.nnue');
         reply('uciok');
       } else if (command === 'isready') reply('readyok');
       else if (command.startsWith('setoption name MultiPV'))

@@ -7,6 +7,9 @@ import { Board } from '../../components/Board/Board';
 import { ChessToken } from '../../components/ChessToken';
 import { MoveList } from '../../components/MoveList/MoveList';
 import { NavRow, type NavCommand } from '../../components/NavRow/NavRow';
+import { EvalBar } from '../../components/EvalBar/EvalBar';
+import { LevelRow } from '../../components/LevelRow/LevelRow';
+import { evalText } from '../../services/analysis/format';
 import {
   currentNode,
   initialNav,
@@ -19,14 +22,15 @@ import { rememberLastGame } from '../../services/game/lastGame';
 import { outcomeOf } from '../../services/library/library';
 import { clockText } from '../../services/pgn/notation';
 import { parseGames } from '../../services/pgn/parse';
-import type { GameTree, TreeNode } from '../../services/pgn/tree';
+import { mainline, type GameTree, type TreeNode } from '../../services/pgn/tree';
 import { t, type StringKey } from '../../i18n/t';
-import type { Color, Game } from '../../model/types';
+import type { AnalysisProfile, Color, Game } from '../../model/types';
+import { useGameAnalysis } from './useGameAnalysis';
 import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
 import styles from './GamePage.module.css';
 
-/** The game screen (spec 6.1, A1 without the engine). */
+/** The game screen (spec 6.1): board, navigation and the engine analysis. */
 export function GamePage() {
   const { id = '' } = useParams();
   // null = looked and not found; undefined = still reading.
@@ -80,6 +84,12 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   );
   // The user is always at the bottom (lessons 1–2); "flip" is a temporary turn.
   const [orientation, setOrientation] = useState<Color>(game.userColor ?? 'white');
+  // null = the level from the settings (it is read from IndexedDB a moment after opening).
+  const [chosenLevel, setLevel] = useState<AnalysisProfile | null>(null);
+  const level = chosenLevel ?? profile?.settings.analysisProfile ?? 'balanced';
+  const analysis = useGameAnalysis(game, level);
+  // Plies of the main line by node id: the analysis covers the main line only.
+  const mainPly = new Map(mainline(tree).map((n) => [n.id, n.ply]));
 
   useKeyboard(dispatch);
 
@@ -94,6 +104,9 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   const dests = destsOf(fen, chess960);
   // Grey arrow for the next move of the game; none in the user's own variation (lesson 10).
   const nextMove = next && !inFree ? next.uci : undefined;
+  const ply = mainPly.get(nav.cursor);
+  const here = ply === undefined ? undefined : analysis.positionAt(ply);
+  const bestMove = here?.bestUci ?? undefined;
 
   function onCommand(cmd: NavCommand) {
     if (cmd === 'flip') setOrientation((o) => (o === 'white' ? 'black' : 'white'));
@@ -104,7 +117,8 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   return (
     <section className={styles.page}>
       <PlayerRow game={game} color={top} clock={clockAt(path, top)} />
-      <div className={styles.boardBox}>
+      <div className={styles.boardBox} dir="ltr">
+        <EvalBar winPct={here?.winPct} orientation={orientation} />
         <Board
           fen={fen}
           orientation={orientation}
@@ -113,10 +127,19 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           dests={dests}
           lastMove={node.uci || undefined}
           nextMove={nextMove}
+          bestMove={bestMove}
           onMove={(from, to) => dispatch({ type: 'move', from, to })}
         />
       </div>
       <PlayerRow game={game} color={orientation} clock={clockAt(path, orientation)} withResult />
+      <LevelRow
+        level={level}
+        onLevel={setLevel}
+        evalLabel={here ? evalText(here.eval) : undefined}
+        run={analysis.run}
+        onStop={analysis.stop}
+        onResume={analysis.resume}
+      />
       <NavRow
         onCommand={onCommand}
         disabled={{

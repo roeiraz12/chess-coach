@@ -133,7 +133,12 @@ export class UciClient {
   constructor(transport: UciTransport) {
     this.transport = transport;
     transport.onLine((line) => {
-      if (line.startsWith('info string') || line.startsWith('id ')) this.log.push(line);
+      if (
+        line.startsWith('info string') ||
+        line.startsWith('id ') ||
+        line.startsWith('option name EvalFile')
+      )
+        this.log.push(line);
       for (const listener of [...this.listeners]) listener(line);
     });
   }

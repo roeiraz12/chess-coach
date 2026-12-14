@@ -16,9 +16,16 @@
 
 .boardBox {
   flex: none;
-  /* Square board: as wide as the screen, but leave about 300px for the rest. */
-  inline-size: min(100%, calc(var(--page-height) - 300px));
+  /* Square board plus the eval bar: as wide as the screen, but leave about 360px for the rest. */
+  inline-size: min(100%, calc(var(--page-height) - 360px + 16px));
   align-self: center;
+  display: flex;
+  gap: 4px;
+}
+
+.boardBox > :last-child {
+  flex: 1;
+  min-inline-size: 0;
 }
 
 .page > :last-child {

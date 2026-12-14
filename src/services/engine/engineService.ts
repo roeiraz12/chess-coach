@@ -72,13 +72,26 @@ export class EngineService {
 
   /** Starts the engine on first use. */
   private start(): Promise<Running> {
-    this.running ??= (async () => {
+    if (!this.running) {
       const client = new UciClient(this.makeTransport());
-      await client.init({ Hash: ENGINE_HASH_MB });
-      const nnueNet =
-        client.log.find((l) => l.includes('.nnue'))?.match(/nn-[0-9a-f]+\.nnue/)?.[0] ?? 'unknown';
-      return { client, engine: { ...ENGINE_BASE, nnueNet } };
-    })();
+      const starting = withTimeout(
+        (async () => {
+          await client.init({ Hash: ENGINE_HASH_MB });
+          // The NNUE net is the default of the EvalFile option ("option name EvalFile … default nn-….nnue").
+          const nnueNet =
+            client.log.find((l) => l.includes('.nnue'))?.match(/nn-[0-9a-f]+\.nnue/)?.[0] ??
+            'unknown';
+          return { client, engine: { ...ENGINE_BASE, nnueNet } };
+        })(),
+        this.timeoutMs,
+      );
+      this.running = starting;
+      starting.catch(() => {
+        // A start that failed is forgotten, so the next request tries again.
+        if (this.running === starting) this.running = null;
+        client.terminate();
+      });
+    }
     return this.running;
   }
 
@@ -138,17 +151,15 @@ export class EngineService {
   }
 
   private async search(request: Request): Promise<PositionResult> {
-    const { client } = await this.start();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('engine timeout')), this.timeoutMs);
-    });
     try {
-      const work = (async () => {
-        await client.newGame();
-        return client.analyse(request.fen, request.nodes, request.multiPv);
-      })();
-      const r = await Promise.race([work, timeout]);
+      const { client } = await this.start();
+      const r = await withTimeout(
+        (async () => {
+          await client.newGame();
+          return client.analyse(request.fen, request.nodes, request.multiPv);
+        })(),
+        this.timeoutMs,
+      );
       if (request.signal?.aborted) throw new AbortError();
       const turn = sideToMove(request.fen);
       const lines: EngineLine[] = r.lines.map((l) => ({
@@ -159,8 +170,6 @@ export class EngineService {
     } catch (e) {
       if (!isAbort(e)) this.restart();
       throw e;
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -175,6 +184,14 @@ export class EngineService {
     for (const r of this.queue.splice(0)) r.reject(new AbortError());
     this.restart();
   }
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('engine timeout')), ms);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }
 
 let shared: EngineService | null = null;

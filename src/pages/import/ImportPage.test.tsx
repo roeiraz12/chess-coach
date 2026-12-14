@@ -70,15 +70,19 @@ describe('import many games (wizard)', () => {
     fireEvent.change(screen.getByLabelText('עד חודש'), { target: { value: '2026-11' } });
     await userEvent.click(screen.getByRole('button', { name: 'הבא' }));
 
-    const open = await screen.findAllByRole('link', { name: 'פתח' });
+    const open = await screen.findAllByRole('link', { name: 'הורד לתיקיית ההורדות' });
     expect(open[0]!.getAttribute('href')).toMatch(
       /^https:\/\/api\.chess\.com\/pub\/player\/coach_tester\/games\/\d{4}\/\d{2}\/pgn$/,
     );
     await userEvent.click(screen.getByRole('button', { name: 'הבא' }));
 
-    await paste('או הדבק טקסט', read('multi.pgn'));
+    // Step 3: choose the downloaded file; a card shows the months and the games found.
+    const file = new File([read('multi.pgn')], 'month.pgn', { type: '' });
+    await userEvent.upload(screen.getByLabelText('בחר קובץ'), file);
+    expect(await screen.findByText('נובמבר 2026')).toBeInTheDocument();
+    expect(screen.getByText(/3 משחקים/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'ייבא' }));
-    expect(await screen.findByText(/3 משחקים/)).toBeInTheDocument();
+    expect(await screen.findByText(/סיכום/)).toHaveTextContent('3 משחקים');
     expect(screen.getByText('יובאו').nextSibling).toHaveTextContent('3');
     await waitFor(async () => expect(await db.importBatches.count()).toBe(1));
   });

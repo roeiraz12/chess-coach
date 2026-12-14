@@ -1,4 +1,10 @@
-import { monthArchiveUrl, monthRange, monthsBetween, MAX_MONTHS } from './chesscomLinks';
+import {
+  monthArchiveUrl,
+  monthLabel,
+  monthRange,
+  monthsBetween,
+  MAX_MONTHS,
+} from './chesscomLinks';
 
 describe('Chess.com monthly links', () => {
   it('lists months across a year boundary', () => {
@@ -25,5 +31,9 @@ describe('Chess.com monthly links', () => {
       dateTo: '2026-12-31T23:59:59.999Z',
     });
     expect(monthRange('2028-02', '2028-02').dateTo).toBe('2028-02-29T23:59:59.999Z');
+  });
+
+  it('names a month in Hebrew', () => {
+    expect(monthLabel('2026-10')).toBe('אוקטובר 2026');
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { displaySan, nagText } from '../../services/pgn/notation';
 import type { GameTree, TreeNode } from '../../services/pgn/tree';
 import type { MoveNotation } from '../../model/types';
@@ -19,6 +19,8 @@ interface Props {
 
 /**
  * The moves of the game with the PGN's variations and comments (spec 6.1).
+ * The main line is a table, one row per move, read right to left: number · White · Black
+ * (owner's choice). Variations and comments sit between rows, as a flowing line.
  * Every move is a button: tap to jump there. Moves are LTR inside the RTL page (lesson 3).
  */
 export function MoveList({ tree, free, cursor, notation, onSelect }: Props) {
@@ -79,13 +81,87 @@ export function MoveList({ tree, free, cursor, notation, onSelect }: Props) {
     return out;
   };
 
+  const cell = (n: TreeNode | null, key: string) =>
+    n ? (
+      <button
+        key={key}
+        type="button"
+        className={styles.cell}
+        aria-current={n.id === cursor}
+        onClick={() => onSelect(n.id)}
+      >
+        {LRI}
+        {displaySan(n.san, notation)}
+        {nagText(n.nags)}
+        {PDI}
+      </button>
+    ) : (
+      <span key={key} className={styles.gap} aria-hidden="true">
+        …
+      </span>
+    );
+
+  /** The main line as rows; a comment or a variation closes the row and sits under it. */
+  const mainTable = (): ReactNode[] => {
+    const out: ReactNode[] = [];
+    let open: { num: string; white: TreeNode | null } | null = null;
+    const closeRow = (black: TreeNode | null) => {
+      if (!open && !black) return;
+      const row = open ?? { num: black!.moveNumber.replace('...', '.'), white: null };
+      const key = (row.white ?? black)!.id;
+      out.push(
+        <Fragment key={`row-${key}`}>
+          {/* dir="ltr": in the RTL page "1." would be drawn as ".1". */}
+          <span className={styles.number} dir="ltr">
+            {row.num}
+          </span>
+          {cell(row.white, `w-${key}`)}
+          {cell(black, `b-${key}`)}
+        </Fragment>,
+      );
+      open = null;
+    };
+
+    for (let id = tree.nodes[tree.rootId]!.children[0]; id;) {
+      const n: TreeNode = tree.nodes[id]!;
+      if (n.moveNumber.endsWith('...')) {
+        closeRow(n);
+      } else {
+        closeRow(null);
+        open = { num: n.moveNumber, white: n };
+      }
+      const parent = tree.nodes[n.parentId!]!;
+      const alternatives = parent.children[0] === id ? parent.children.slice(1) : [];
+      if (n.comment || alternatives.length > 0) {
+        closeRow(null);
+        if (n.comment) {
+          out.push(
+            <span key={`${id}-c`} className={`${styles.comment} ${styles.wide}`}>
+              {n.comment}
+            </span>,
+          );
+        }
+        for (const alt of alternatives) {
+          out.push(
+            <span key={`${alt}-v`} className={`${styles.variation} ${styles.wide}`} data-depth={1}>
+              {line(alt, 1)}
+            </span>,
+          );
+        }
+      }
+      id = n.children[0];
+    }
+    closeRow(null);
+    return out;
+  };
+
   const root = tree.nodes[tree.rootId]!;
   return (
     <div ref={box} className={styles.list}>
-      {root.comment && <span className={styles.comment}>{root.comment}</span>}
-      {line(root.children[0], 0)}
+      {root.comment && <span className={`${styles.comment} ${styles.wide}`}>{root.comment}</span>}
+      {mainTable()}
       {free && (
-        <div className={styles.free}>
+        <div className={`${styles.free} ${styles.wide}`}>
           <span className={styles.freeTitle}>{t('game.yourVariation')}</span>
           {free.nodes.map((n, i) => move(n, i === 0))}
         </div>

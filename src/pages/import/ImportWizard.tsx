@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { getProfile, saveProfile } from '../../db/db';
 import { useProfile } from '../../hooks/useProfile';
@@ -6,6 +6,7 @@ import { fillUserColors, importGames, type ImportResult } from '../../services/i
 import {
   currentMonth,
   monthArchiveUrl,
+  monthLabel,
   monthRange,
   monthsBetween,
   type Month,
@@ -249,6 +250,44 @@ function StepSettings({
   );
 }
 
+function CalendarIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" className={styles.icon}>
+      <rect
+        x="3"
+        y="5"
+        width="18"
+        height="16"
+        rx="3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+      <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function FileIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true" className={styles.icon}>
+      <path
+        d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M14 2v5h5M8 13h8M8 17h5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function StepDownload({
   settings,
   onPrev,
@@ -258,40 +297,59 @@ function StepDownload({
   onPrev: () => void;
   onNext: () => void;
 }) {
-  const [copied, setCopied] = useState<Month | null>(null);
   const months = monthsBetween(settings.from, settings.to).reverse(); // newest first
+  const [downloaded, setDownloaded] = useState<Month[]>([]);
+  const [showTextHelp, setShowTextHelp] = useState(false);
+  const allDownloaded = months.every((m) => downloaded.includes(m));
+
+  // The page cannot see the download finish. It sees the user come back to the app after
+  // starting it: once every month was started, move on to the upload step by itself.
+  useEffect(() => {
+    if (!allDownloaded) return;
+    const onBack = () => {
+      if (document.visibilityState === 'visible') onNext();
+    };
+    window.addEventListener('focus', onBack);
+    document.addEventListener('visibilitychange', onBack);
+    return () => {
+      window.removeEventListener('focus', onBack);
+      document.removeEventListener('visibilitychange', onBack);
+    };
+  }, [allDownloaded, onNext]);
 
   return (
     <div>
       <h2 className={styles.stepTitle}>
         {t('wizard.step', { n: 2 })} · {t('wizard.s2.title')}
       </h2>
-      <p className={styles.note}>{t('wizard.s2.hint')}</p>
       <ul className={styles.months}>
-        {months.map((m) => {
-          const url = monthArchiveUrl(settings.username, m);
-          return (
-            <li key={m} className={styles.monthRow}>
-              <bdi dir="ltr" className={styles.monthName}>
-                {m}
-              </bdi>
-              <a className={controls.secondary} href={url} target="_blank" rel="noreferrer">
-                {t('wizard.open')}
-              </a>
-              <button
-                type="button"
-                className={controls.secondary}
-                onClick={async () => {
-                  await navigator.clipboard?.writeText(url);
-                  setCopied(m);
-                }}
-              >
-                {copied === m ? t('wizard.copied') : t('wizard.copy')}
-              </button>
-            </li>
-          );
-        })}
+        {months.map((m) => (
+          <li key={m} className={styles.monthCard}>
+            <span className={styles.monthName}>
+              <CalendarIcon />
+              {monthLabel(m)}
+            </span>
+            <a
+              className={controls.primary}
+              href={monthArchiveUrl(settings.username, m)}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => setDownloaded((d) => (d.includes(m) ? d : [...d, m]))}
+            >
+              {downloaded.includes(m) ? t('wizard.downloadAgain') : t('wizard.download')}
+            </a>
+          </li>
+        ))}
       </ul>
+      <button
+        type="button"
+        className={styles.linkButton}
+        aria-expanded={showTextHelp}
+        onClick={() => setShowTextHelp(!showTextHelp)}
+      >
+        {t('wizard.openedAsText')}
+      </button>
+      {showTextHelp && <p className={styles.note}>{t('wizard.openedAsTextHelp')}</p>}
       <div className={controls.row}>
         <button type="button" className={controls.secondary} onClick={onPrev}>
           {t('wizard.prev')}
@@ -304,6 +362,12 @@ function StepDownload({
   );
 }
 
+interface Chosen {
+  name: string;
+  text: string;
+  games: number;
+}
+
 function StepUpload({
   settings,
   onPrev,
@@ -313,16 +377,31 @@ function StepUpload({
   onPrev: () => void;
   onImport: (text: string, fileName?: string) => Promise<void>;
 }) {
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<Chosen[]>([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const ready = files.length > 0 || text.trim() !== '';
+  const months = monthsBetween(settings.from, settings.to);
+  const monthsText =
+    months.length === 1
+      ? monthLabel(months[0]!)
+      : `${monthLabel(months[0]!)} – ${monthLabel(months[months.length - 1]!)}`;
+
+  async function choose(list: FileList | null) {
+    const chosen = await Promise.all(
+      [...(list ?? [])].map(async (f) => {
+        const content = await f.text();
+        // A quick count for the card; the import itself checks every game.
+        return { name: f.name, text: content, games: (content.match(/^\[Event /gm) ?? []).length };
+      }),
+    );
+    setFiles(chosen);
+  }
 
   async function run() {
     setBusy(true);
     try {
-      const parts = await Promise.all(files.map((f) => f.text()));
-      const all = [...parts, text].filter((p) => p.trim()).join('\n\n');
+      const all = [...files.map((f) => f.text), text].filter((p) => p.trim()).join('\n\n');
       await onImport(all, files.map((f) => f.name).join(', ') || undefined);
     } finally {
       setBusy(false);
@@ -334,44 +413,63 @@ function StepUpload({
       <h2 className={styles.stepTitle}>
         {t('wizard.step', { n: 3 })} · {t('wizard.s3.title')}
       </h2>
-      <p className={styles.note}>{t('wizard.s3.hint')}</p>
-      <p className={styles.note}>
-        {t('wizard.settingsSummary', {
-          user: `⁨${settings.username.trim()}⁩`,
-          from: settings.from,
-          to: settings.to,
-        })}
-      </p>
 
-      <div className={controls.group}>
-        <label className={controls.secondary}>
-          {files.length > 0
-            ? t('wizard.filesChosen', { count: files.length })
-            : t('wizard.chooseFile')}
-          <input
-            type="file"
-            // No `accept`: Android knows no type for .pgn and greys the file out.
-            // Any file can be chosen; text that is not PGN is reported in the summary.
-            multiple
-            className={styles.fileInput}
-            onChange={(e) => setFiles([...(e.target.files ?? [])])}
+      {files.length === 0 ? (
+        <>
+          <p className={styles.note}>{t('wizard.s3.hint')}</p>
+          <div className={controls.group}>
+            <label className={controls.primary}>
+              {t('wizard.chooseFile')}
+              <input
+                type="file"
+                // No `accept`: Android knows no type for .pgn and greys the file out.
+                // Any file can be chosen; text that is not PGN is reported in the summary.
+                multiple
+                className={styles.fileInput}
+                onChange={(e) => void choose(e.target.files)}
+              />
+            </label>
+          </div>
+        </>
+      ) : (
+        <ul className={styles.months}>
+          {files.map((f) => (
+            <li key={f.name} className={styles.fileCard}>
+              <FileIcon />
+              <span className={styles.fileInfo}>
+                <span className={styles.fileMonths}>{monthsText}</span>
+                <span className={styles.fileMeta}>
+                  {t('summary.total', { count: f.games })} · <bdi>{f.name}</bdi>
+                </span>
+              </span>
+              <button
+                type="button"
+                className={styles.remove}
+                aria-label={t('wizard.removeFile')}
+                onClick={() => setFiles((all) => all.filter((x) => x !== f))}
+              >
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {files.length === 0 && (
+        <div className={controls.group}>
+          <label htmlFor="w-paste" className={controls.label}>
+            {t('wizard.orPaste')}
+          </label>
+          <textarea
+            id="w-paste"
+            className={controls.textarea}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            dir="ltr"
+            spellCheck={false}
           />
-        </label>
-      </div>
-
-      <div className={controls.group}>
-        <label htmlFor="w-paste" className={controls.label}>
-          {t('wizard.orPaste')}
-        </label>
-        <textarea
-          id="w-paste"
-          className={controls.textarea}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          dir="ltr"
-          spellCheck={false}
-        />
-      </div>
+        </div>
+      )}
 
       <div className={controls.row}>
         <button type="button" className={controls.secondary} onClick={onPrev}>

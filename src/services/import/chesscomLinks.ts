@@ -45,3 +45,14 @@ export function monthRange(from: Month, to: Month): Pick<ImportFilters, 'dateFro
   const end: IsoDate = new Date(Date.UTC(y, m, 1) - 1).toISOString();
   return { dateFrom: `${months[0]}-01T00:00:00.000Z`, dateTo: end };
 }
+
+const monthFormat = new Intl.DateTimeFormat('he-IL', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** "2026-10" → "אוקטובר 2026". */
+export function monthLabel(month: Month): string {
+  return monthFormat.format(new Date(`${month}-01T00:00:00Z`));
+}

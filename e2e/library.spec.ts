@@ -19,7 +19,7 @@ test('paste a game, find it in the library after a reload and offline', async ({
   await expect(page.getByText('opponent_one')).toBeVisible();
   await expect(page.locator('cg-board')).toBeVisible();
   await page.getByRole('button', { name: /הבא/ }).click();
-  await expect(page.locator('[aria-current="true"]')).toContainText('1. e4');
+  await expect(page.locator('[aria-current="true"]')).toContainText('e4');
 
   // Stored on the device: still there after a reload.
   await page.goto('/library');

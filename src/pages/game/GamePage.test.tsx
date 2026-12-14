@@ -48,11 +48,11 @@ describe('game screen', () => {
     expect(screen.getByRole('button', { name: /הקודם/ })).toBeDisabled();
 
     await userEvent.click(next);
-    expect(current()).toBe('1. e4');
+    expect(current()).toBe('e4'); // the main line is a table: the number has its own column
     await userEvent.keyboard('{ArrowRight}');
     expect(current()).toBe('e5');
     await userEvent.keyboard('{End}');
-    expect(current()).toBe('3... a6!'); // after a variation the number is shown again
+    expect(current()).toBe('a6!');
     expect(next).toBeDisabled();
     await userEvent.keyboard('{Home}');
     expect(current()).toBeUndefined(); // the start position has no move

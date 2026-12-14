@@ -1,24 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { getProfile, saveProfile } from '../../db/db';
 import { useProfile } from '../../hooks/useProfile';
 import {
+  ChesscomError,
+  fetchLatestGames,
+  IMPORT_COUNTS,
+  RECOMMENDED_COUNT,
+  type ChesscomErrorKind,
+} from '../../services/import/chesscomApi';
+import {
   fillUserColors,
   importGames,
+  type ImportOptions,
   type ImportProgress,
   type ImportResult,
 } from '../../services/import/importGames';
 import { parseInWorker } from '../../services/pgn/parseInWorker';
-import {
-  currentMonth,
-  monthArchiveUrl,
-  monthLabel,
-  monthRange,
-  monthsBetween,
-  type Month,
-} from '../../services/import/chesscomLinks';
 import { t } from '../../i18n/t';
-import type { ImportFilters, LocalProfile, Speed } from '../../model/types';
+import type { AnalysisProfile, LocalProfile, Speed } from '../../model/types';
 import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
 import { ImportSummary } from './ImportSummary';
@@ -26,40 +26,48 @@ import styles from './Import.module.css';
 
 const SPEEDS: Exclude<Speed, 'unknown'>[] = ['bullet', 'blitz', 'rapid', 'classical', 'daily'];
 
+/** Minutes to analyse one game on a phone, as the settings page promises. */
+const MINUTES_PER_GAME: Record<AnalysisProfile, number> = { fast: 1 / 3, balanced: 1, deep: 2 };
+
 interface WizardSettings {
   username: string;
-  from: Month;
-  to: Month;
+  count: number;
   speeds: Speed[]; // the chosen ones; all chosen = no time-control filter
   skipVariants: boolean;
-  importFilteredWithoutStats: boolean;
 }
 
 function initialSettings(profile: LocalProfile): WizardSettings {
   const d = profile.settings.importDefaults;
   return {
     username: profile.chessUsername ?? '',
-    from: currentMonth(),
-    to: currentMonth(),
+    count: RECOMMENDED_COUNT,
     speeds: d.speeds.length > 0 ? d.speeds : SPEEDS,
     skipVariants: d.skipVariants,
-    importFilteredWithoutStats: d.importFilteredWithoutStats,
   };
 }
 
-function toFilters(s: WizardSettings): ImportFilters {
-  const allSpeeds = SPEEDS.every((sp) => s.speeds.includes(sp));
-  return {
-    ...monthRange(s.from, s.to),
-    speeds: allSpeeds ? [] : s.speeds,
-    skipVariants: s.skipVariants,
-    importFilteredWithoutStats: s.importFilteredWithoutStats,
-  };
+/** An empty list means every time control. */
+const chosenSpeeds = (s: WizardSettings) =>
+  SPEEDS.every((sp) => s.speeds.includes(sp)) ? [] : s.speeds;
+
+/** "About 50 minutes" / "about 3.5 hours" of analysis on a phone at the app's level. */
+function analysisTime(count: number, level: AnalysisProfile): string {
+  const minutes = count * MINUTES_PER_GAME[level];
+  if (minutes < 60) return t('wizard.timeMinutes', { n: Math.max(1, Math.round(minutes)) });
+  return t('wizard.timeHours', { n: Math.round((minutes / 60) * 2) / 2 });
 }
+
+/** Reading is the first half of the bar, checking and saving the second. */
+const progressPct = (p: ImportProgress) =>
+  Math.round(p.phase === 'read' ? p.fraction * 50 : 50 + p.fraction * 50);
+
+type Stage =
+  | { kind: 'fetch'; found: number; count: number }
+  | { kind: 'import'; progress: ImportProgress | null };
 
 /**
- * "Import many games" (lesson 21): settings → a link per month → upload → summary.
- * The app never fetches from Chess.com itself (spec 4.5): the user downloads and uploads.
+ * "Import many games": the user's latest N games straight from Chess.com (ADR-0008),
+ * or a PGN file they already have. Then the summary.
  */
 export function ImportWizard() {
   const profile = useProfile();
@@ -79,10 +87,15 @@ export function ImportWizard() {
 }
 
 function Wizard({ profile }: { profile: LocalProfile }) {
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [mode, setMode] = useState<'chesscom' | 'file'>('chesscom');
   const [settings, setSettings] = useState(() => initialSettings(profile));
+  const [stage, setStage] = useState<Stage | null>(null);
+  const [error, setError] = useState<ChesscomErrorKind | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
-  const [progress, setProgress] = useState<ImportProgress | null>(null);
+  const abort = useRef<AbortController | null>(null);
+
+  // Leaving the page stops a download that is still running.
+  useEffect(() => () => abort.current?.abort(), []);
 
   if (result) {
     return (
@@ -90,7 +103,7 @@ function Wizard({ profile }: { profile: LocalProfile }) {
         result={result}
         onMore={() => {
           setResult(null);
-          setStep(1);
+          setMode('chesscom');
         }}
       />
     );
@@ -102,85 +115,141 @@ function Wizard({ profile }: { profile: LocalProfile }) {
       await saveProfile({ chessUsername: name });
       await fillUserColors(name);
     }
-    const { speeds, skipVariants, importFilteredWithoutStats } = toFilters(settings);
     const current = await getProfile();
     await saveProfile({
       settings: {
         ...current.settings,
-        importDefaults: { speeds, skipVariants, importFilteredWithoutStats },
+        importDefaults: {
+          ...current.settings.importDefaults,
+          speeds: chosenSpeeds(settings),
+          skipVariants: settings.skipVariants,
+        },
       },
     });
   }
 
-  return (
-    <>
-      {step === 1 && (
-        <StepSettings
-          settings={settings}
-          onChange={setSettings}
-          onNext={async () => {
-            await saveSettings();
-            setStep(2);
-          }}
-        />
-      )}
-      {step === 2 && (
-        <StepDownload settings={settings} onPrev={() => setStep(1)} onNext={() => setStep(3)} />
-      )}
-      {step === 3 && (
-        <StepUpload
-          settings={settings}
-          onPrev={() => setStep(2)}
-          progress={progress}
-          onImport={async (text, fileName) => {
-            try {
-              setResult(
-                await importGames(text, {
-                  source: 'file',
-                  fileName,
-                  filters: toFilters(settings),
-                  username: settings.username.trim(),
-                  // Hundreds of games: read them in a worker, so the screen stays responsive.
-                  parse: parseInWorker,
-                  onProgress: setProgress,
-                }),
-              );
-            } finally {
-              setProgress(null);
-            }
-          }}
-        />
-      )}
-    </>
+  async function runImport(text: string, source: ImportOptions['source'], fileName?: string) {
+    setStage({ kind: 'import', progress: null });
+    setResult(
+      await importGames(text, {
+        source,
+        fileName,
+        filters: {
+          speeds: chosenSpeeds(settings),
+          skipVariants: settings.skipVariants,
+          importFilteredWithoutStats: profile.settings.importDefaults.importFilteredWithoutStats,
+        },
+        username: settings.username.trim() || null,
+        // Many games: read them in a worker, so the screen stays responsive.
+        parse: parseInWorker,
+        onProgress: (progress) => setStage({ kind: 'import', progress }),
+      }),
+    );
+  }
+
+  async function fromChesscom() {
+    setError(null);
+    const controller = new AbortController();
+    abort.current = controller;
+    try {
+      setStage({ kind: 'fetch', found: 0, count: settings.count });
+      const text = await fetchLatestGames(settings.username, {
+        count: settings.count,
+        speeds: chosenSpeeds(settings),
+        skipVariants: settings.skipVariants,
+        signal: controller.signal,
+        onProgress: (found, count) => setStage({ kind: 'fetch', found, count }),
+      });
+      await saveSettings(); // only now: a mistyped name is not saved
+      await runImport(text, 'chesscom');
+    } catch (e) {
+      if (controller.signal.aborted) return;
+      setError(e instanceof ChesscomError ? e.kind : 'network');
+    } finally {
+      setStage(null);
+    }
+  }
+
+  async function fromFile(text: string, fileName?: string) {
+    try {
+      await saveSettings();
+      await runImport(text, 'file', fileName);
+    } finally {
+      setStage(null);
+    }
+  }
+
+  return mode === 'chesscom' ? (
+    <ChesscomForm
+      settings={settings}
+      onChange={setSettings}
+      level={profile.settings.analysisProfile}
+      stage={stage}
+      error={error}
+      onImport={fromChesscom}
+      onFile={() => {
+        setError(null);
+        setMode('file');
+      }}
+    />
+  ) : (
+    <FileForm stage={stage} onPrev={() => setMode('chesscom')} onImport={fromFile} />
   );
 }
 
-function StepSettings({
+function StageProgress({ stage }: { stage: Stage }) {
+  const [text, pct] =
+    stage.kind === 'fetch'
+      ? [
+          t('wizard.fetching', { found: stage.found, count: stage.count }),
+          Math.round((stage.found / stage.count) * 100),
+        ]
+      : stage.progress
+        ? [
+            t(stage.progress.phase === 'read' ? 'import.reading' : 'import.saving', {
+              pct: progressPct(stage.progress),
+            }),
+            progressPct(stage.progress),
+          ]
+        : [t('import.working'), 0];
+  return (
+    <div className={styles.progress} role="status">
+      <span>{text}</span>
+      <progress max={100} value={pct} />
+    </div>
+  );
+}
+
+function ChesscomForm({
   settings: s,
   onChange,
-  onNext,
+  level,
+  stage,
+  error,
+  onImport,
+  onFile,
 }: {
   settings: WizardSettings;
   onChange: (s: WizardSettings) => void;
-  onNext: () => void;
+  level: AnalysisProfile;
+  stage: Stage | null;
+  error: ChesscomErrorKind | null;
+  onImport: () => void;
+  onFile: () => void;
 }) {
   const set = (change: Partial<WizardSettings>) => onChange({ ...s, ...change });
   const toggleSpeed = (sp: Speed) =>
     set({ speeds: s.speeds.includes(sp) ? s.speeds.filter((x) => x !== sp) : [...s.speeds, sp] });
-  const ready = s.username.trim() !== '' && s.speeds.length > 0 && s.from !== '' && s.to !== '';
+  const busy = stage !== null;
+  const ready = s.username.trim() !== '' && s.speeds.length > 0 && !busy;
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (ready) onNext();
+        if (ready) onImport();
       }}
     >
-      <h2 className={styles.stepTitle}>
-        {t('wizard.step', { n: 1 })} · {t('wizard.s1.title')}
-      </h2>
-      <p className={styles.note}>{t('wizard.s1.hint')}</p>
-
       <div className={controls.group}>
         <label htmlFor="w-user" className={controls.label}>
           {t('settings.username')}
@@ -194,33 +263,36 @@ function StepSettings({
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
+          disabled={busy}
         />
       </div>
 
-      <div className={`${controls.row} ${controls.group}`}>
-        <label className={styles.month}>
-          <span className={controls.label}>{t('wizard.from')}</span>
-          <input
-            type="month"
-            className={controls.input}
-            value={s.from}
-            max={currentMonth()}
-            onChange={(e) => set({ from: e.target.value })}
-          />
-        </label>
-        <label className={styles.month}>
-          <span className={controls.label}>{t('wizard.to')}</span>
-          <input
-            type="month"
-            className={controls.input}
-            value={s.to}
-            max={currentMonth()}
-            onChange={(e) => set({ to: e.target.value })}
-          />
-        </label>
-      </div>
+      <fieldset className={controls.group} disabled={busy}>
+        <legend className={controls.label}>{t('wizard.count')}</legend>
+        <div className={styles.countChoice}>
+          {IMPORT_COUNTS.map((n) => (
+            <button
+              key={n}
+              type="button"
+              className={`${controls.chip} ${styles.countChip}`}
+              aria-pressed={s.count === n}
+              onClick={() => set({ count: n })}
+            >
+              <span className={styles.countNumber}>{n}</span>
+              {n === RECOMMENDED_COUNT && (
+                <span className={styles.recommended}>{t('wizard.recommended')}</span>
+              )}
+            </button>
+          ))}
+        </div>
+        <p className={styles.note}>
+          {t('wizard.countWhy')}
+          <br />
+          <strong>{analysisTime(s.count, level)}</strong>
+        </p>
+      </fieldset>
 
-      <fieldset className={controls.group}>
+      <fieldset className={controls.group} disabled={busy}>
         <legend className={controls.label}>{t('wizard.speeds')}</legend>
         <div className={controls.chips}>
           {SPEEDS.map((sp) => (
@@ -235,9 +307,6 @@ function StepSettings({
             </button>
           ))}
         </div>
-      </fieldset>
-
-      <div className={controls.group}>
         <label className={controls.check}>
           <input
             type="checkbox"
@@ -246,40 +315,24 @@ function StepSettings({
           />
           {t('wizard.skipVariants')}
         </label>
-        <label className={controls.check}>
-          <input
-            type="checkbox"
-            checked={s.importFilteredWithoutStats}
-            onChange={(e) => set({ importFilteredWithoutStats: e.target.checked })}
-          />
-          {t('wizard.filteredWithoutStats')}
-        </label>
-      </div>
+      </fieldset>
+
+      {error && (
+        <p className={controls.error} role="alert">
+          {t(`wizard.error.${error}`)}
+        </p>
+      )}
+      {stage && <StageProgress stage={stage} />}
 
       <div className={controls.row}>
         <button type="submit" className={controls.primary} disabled={!ready}>
-          {t('wizard.next')}
+          {busy ? t('import.working') : t('wizard.fetch')}
         </button>
       </div>
+      <button type="button" className={styles.linkButton} onClick={onFile} disabled={busy}>
+        {t('wizard.haveFile')}
+      </button>
     </form>
-  );
-}
-
-function CalendarIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" className={styles.icon}>
-      <rect
-        x="3"
-        y="5"
-        width="18"
-        height="16"
-        rx="3"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-      />
-      <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
   );
 }
 
@@ -303,110 +356,25 @@ function FileIcon() {
   );
 }
 
-function StepDownload({
-  settings,
-  onPrev,
-  onNext,
-}: {
-  settings: WizardSettings;
-  onPrev: () => void;
-  onNext: () => void;
-}) {
-  const months = monthsBetween(settings.from, settings.to).reverse(); // newest first
-  const [downloaded, setDownloaded] = useState<Month[]>([]);
-  const [showTextHelp, setShowTextHelp] = useState(false);
-  const allDownloaded = months.every((m) => downloaded.includes(m));
-
-  // The page cannot see the download finish. It sees the user come back to the app after
-  // starting it: once every month was started, move on to the upload step by itself.
-  useEffect(() => {
-    if (!allDownloaded) return;
-    const onBack = () => {
-      if (document.visibilityState === 'visible') onNext();
-    };
-    window.addEventListener('focus', onBack);
-    document.addEventListener('visibilitychange', onBack);
-    return () => {
-      window.removeEventListener('focus', onBack);
-      document.removeEventListener('visibilitychange', onBack);
-    };
-  }, [allDownloaded, onNext]);
-
-  return (
-    <div>
-      <h2 className={styles.stepTitle}>
-        {t('wizard.step', { n: 2 })} · {t('wizard.s2.title')}
-      </h2>
-      <ul className={styles.months}>
-        {months.map((m) => (
-          <li key={m} className={styles.monthCard}>
-            <span className={styles.monthName}>
-              <CalendarIcon />
-              {monthLabel(m)}
-            </span>
-            <a
-              className={controls.primary}
-              href={monthArchiveUrl(settings.username, m)}
-              target="_blank"
-              rel="noreferrer"
-              onClick={() => setDownloaded((d) => (d.includes(m) ? d : [...d, m]))}
-            >
-              {downloaded.includes(m) ? t('wizard.downloadAgain') : t('wizard.download')}
-            </a>
-          </li>
-        ))}
-      </ul>
-      <button
-        type="button"
-        className={styles.linkButton}
-        aria-expanded={showTextHelp}
-        onClick={() => setShowTextHelp(!showTextHelp)}
-      >
-        {t('wizard.openedAsText')}
-      </button>
-      {showTextHelp && <p className={styles.note}>{t('wizard.openedAsTextHelp')}</p>}
-      <div className={controls.row}>
-        <button type="button" className={controls.secondary} onClick={onPrev}>
-          {t('wizard.prev')}
-        </button>
-        <button type="button" className={controls.primary} onClick={onNext}>
-          {t('wizard.next')}
-        </button>
-      </div>
-    </div>
-  );
-}
-
 interface Chosen {
   name: string;
   text: string;
   games: number;
 }
 
-/** Reading is the first half of the bar, checking and saving the second. */
-const progressPct = (p: ImportProgress) =>
-  Math.round(p.phase === 'read' ? p.fraction * 50 : 50 + p.fraction * 50);
-
-function StepUpload({
-  settings,
+function FileForm({
+  stage,
   onPrev,
   onImport,
-  progress,
 }: {
-  settings: WizardSettings;
+  stage: Stage | null;
   onPrev: () => void;
   onImport: (text: string, fileName?: string) => Promise<void>;
-  progress: ImportProgress | null;
 }) {
   const [files, setFiles] = useState<Chosen[]>([]);
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const ready = files.length > 0 || text.trim() !== '';
-  const months = monthsBetween(settings.from, settings.to);
-  const monthsText =
-    months.length === 1
-      ? monthLabel(months[0]!)
-      : `${monthLabel(months[0]!)} – ${monthLabel(months[months.length - 1]!)}`;
+  const busy = stage !== null;
+  const ready = (files.length > 0 || text.trim() !== '') && !busy;
 
   async function choose(list: FileList | null) {
     const chosen = await Promise.all(
@@ -419,25 +387,18 @@ function StepUpload({
     setFiles(chosen);
   }
 
-  async function run() {
-    setBusy(true);
-    try {
-      const all = [...files.map((f) => f.text), text].filter((p) => p.trim()).join('\n\n');
-      await onImport(all, files.map((f) => f.name).join(', ') || undefined);
-    } finally {
-      setBusy(false);
-    }
+  function run() {
+    const all = [...files.map((f) => f.text), text].filter((p) => p.trim()).join('\n\n');
+    void onImport(all, files.map((f) => f.name).join(', ') || undefined);
   }
 
   return (
     <div>
-      <h2 className={styles.stepTitle}>
-        {t('wizard.step', { n: 3 })} · {t('wizard.s3.title')}
-      </h2>
+      <h2 className={styles.stepTitle}>{t('wizard.fileTitle')}</h2>
 
       {files.length === 0 ? (
         <>
-          <p className={styles.note}>{t('wizard.s3.hint')}</p>
+          <p className={styles.note}>{t('wizard.fileHint')}</p>
           <div className={controls.group}>
             <label className={controls.primary}>
               {t('wizard.chooseFile')}
@@ -451,6 +412,19 @@ function StepUpload({
               />
             </label>
           </div>
+          <div className={controls.group}>
+            <label htmlFor="w-paste" className={controls.label}>
+              {t('wizard.orPaste')}
+            </label>
+            <textarea
+              id="w-paste"
+              className={controls.textarea}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              dir="ltr"
+              spellCheck={false}
+            />
+          </div>
         </>
       ) : (
         <ul className={styles.months}>
@@ -458,9 +432,9 @@ function StepUpload({
             <li key={f.name} className={styles.fileCard}>
               <FileIcon />
               <span className={styles.fileInfo}>
-                <span className={styles.fileMonths}>{monthsText}</span>
+                <span className={styles.fileMonths}>{t('summary.total', { count: f.games })}</span>
                 <span className={styles.fileMeta}>
-                  {t('summary.total', { count: f.games })} · <bdi>{f.name}</bdi>
+                  <bdi>{f.name}</bdi>
                 </span>
               </span>
               <button
@@ -476,37 +450,12 @@ function StepUpload({
         </ul>
       )}
 
-      {files.length === 0 && (
-        <div className={controls.group}>
-          <label htmlFor="w-paste" className={controls.label}>
-            {t('wizard.orPaste')}
-          </label>
-          <textarea
-            id="w-paste"
-            className={controls.textarea}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            dir="ltr"
-            spellCheck={false}
-          />
-        </div>
-      )}
-
-      {busy && progress && (
-        <div className={styles.progress}>
-          <span>
-            {t(progress.phase === 'read' ? 'import.reading' : 'import.saving', {
-              pct: progressPct(progress),
-            })}
-          </span>
-          <progress max={100} value={progressPct(progress)} />
-        </div>
-      )}
+      {stage && <StageProgress stage={stage} />}
       <div className={controls.row}>
         <button type="button" className={controls.secondary} onClick={onPrev} disabled={busy}>
           {t('wizard.prev')}
         </button>
-        <button type="button" className={controls.primary} disabled={!ready || busy} onClick={run}>
+        <button type="button" className={controls.primary} disabled={!ready} onClick={run}>
           {busy ? t('import.working') : t('wizard.import')}
         </button>
       </div>

@@ -5,7 +5,7 @@ import { db, liveGames } from '../../db/db';
 import { analysedGameIds } from '../../services/analysis/queue';
 import { ChessToken } from '../../components/ChessToken';
 import { exportPgn } from '../../services/library/exportPgn';
-import { monthLabel } from '../../services/import/chesscomLinks';
+import { monthLabel } from '../../services/library/months';
 import {
   activeFilterCount,
   filterGames,

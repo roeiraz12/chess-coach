@@ -102,7 +102,7 @@ export interface Game extends SyncMeta {
   id: Id; // UUIDv5(pgnHash): the same game gets the same id on every device
   pgnOriginal: string; // never changes
   pgnHash: string;
-  source: 'paste' | 'file' | 'manual';
+  source: 'paste' | 'file' | 'chesscom' | 'manual';
   platform: 'chess.com' | 'lichess' | 'otb' | 'other';
   platformGameUrl?: string;
   white: string;

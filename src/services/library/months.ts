@@ -1,13 +1,9 @@
 import type { ImportFilters, IsoDate } from '../../model/types';
 
-/** A month as "YYYY-MM" (the value of <input type="month">). */
+/** A month as "YYYY-MM". Used by the library's month filter. */
 export type Month = string;
 
 export const MAX_MONTHS = 36;
-
-export function currentMonth(now = new Date()): Month {
-  return now.toISOString().slice(0, 7);
-}
 
 /** Every month from `from` to `to`, both included, oldest first (order fixed if reversed). */
 export function monthsBetween(from: Month, to: Month): Month[] {
@@ -25,16 +21,6 @@ export function monthsBetween(from: Month, to: Month): Month[] {
     }
   }
   return months;
-}
-
-/**
- * Chess.com's public monthly archive (spec 4.5). The app never fetches it itself:
- * the user opens it, the browser downloads the file, and the user uploads it.
- */
-export function monthArchiveUrl(username: string, month: Month): string {
-  const [y, m] = month.split('-');
-  const user = encodeURIComponent(username.trim().toLowerCase());
-  return `https://api.chess.com/pub/player/${user}/games/${y}/${m}/pgn`;
 }
 
 /** The month range as a date filter: from the first moment of `from` to the last of `to`. */

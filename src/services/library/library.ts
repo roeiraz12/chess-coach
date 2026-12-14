@@ -1,5 +1,5 @@
 import type { Color, Game, Speed } from '../../model/types';
-import { monthRange, type Month } from '../import/chesscomLinks';
+import { monthRange, type Month } from './months';
 
 export type Outcome = 'win' | 'loss' | 'draw';
 
@@ -55,7 +55,7 @@ export function activeFilterCount(f: LibraryFilters): number {
 /** Filters, then sorts newest first (games without a date last). */
 export function filterGames(games: Game[], f: LibraryFilters): Game[] {
   const q = f.query.trim().toLowerCase();
-  // Each end on its own: monthRange(from, to) lists the months and is capped for the wizard.
+  // Each end on its own: monthRange(from, to) lists the months.
   const range =
     f.from || f.to
       ? {

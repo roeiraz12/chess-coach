@@ -43,7 +43,7 @@ export interface ImportResult {
 }
 
 export interface ImportOptions {
-  source: 'paste' | 'file';
+  source: 'paste' | 'file' | 'chesscom';
   fileName?: string;
   filters: ImportFilters;
   /** The user's Chess.com name: decides userColor. */

@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { db, liveGames, saveProfile } from '../../db/db';
+import { db, getProfile, liveGames, saveProfile } from '../../db/db';
 import { AppRoutes } from '../../app/routes';
 
 const fixtures = import.meta.glob<string>('../../../fixtures/games/*.pgn', {
@@ -62,28 +62,64 @@ describe('import one game', () => {
 });
 
 describe('import many games (wizard)', () => {
-  it('goes settings → links → upload → summary', async () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** A pretend api.chess.com: one month holding the three test games. */
+  function fakeChesscom(status = 200) {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const url = String(input);
+      asked.push(url);
+      if (status !== 200) return new Response('', { status });
+      if (url.endsWith('/archives')) {
+        return Response.json({ archives: [url.replace('archives', '2026/11')] });
+      }
+      const games = read('multi.pgn')
+        .split(/\n(?=\[Event )/)
+        .map((pgn, i) => ({ pgn, end_time: 100 + i, time_control: '600', rules: 'chess' }));
+      return Response.json({ games });
+    });
+    return asked;
+  }
+
+  it('imports the latest games straight from Chess.com', async () => {
+    const asked = fakeChesscom();
     renderAt('/import/many');
     await userEvent.type(await screen.findByLabelText('שם המשתמש שלך ב-Chess.com'), 'Coach_Tester');
-    // The test games are from November 2026.
-    fireEvent.change(screen.getByLabelText('מחודש'), { target: { value: '2026-11' } });
-    fireEvent.change(screen.getByLabelText('עד חודש'), { target: { value: '2026-11' } });
-    await userEvent.click(screen.getByRole('button', { name: 'הבא' }));
+    // 50 is chosen and recommended; the line says how long the analysis will take.
+    expect(screen.getByRole('button', { name: /50/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/כ-50 דקות ניתוח/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '25' }));
+    expect(screen.getByText(/כ-25 דקות ניתוח/)).toBeInTheDocument();
 
-    const open = await screen.findAllByRole('link', { name: 'הורד לתיקיית ההורדות' });
-    expect(open[0]!.getAttribute('href')).toMatch(
-      /^https:\/\/api\.chess\.com\/pub\/player\/coach_tester\/games\/\d{4}\/\d{2}\/pgn$/,
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'הבא' }));
-
-    // Step 3: choose the downloaded file; a card shows the months and the games found.
-    const file = new File([read('multi.pgn')], 'month.pgn', { type: '' });
-    await userEvent.upload(screen.getByLabelText('בחר קובץ'), file);
-    expect(await screen.findByText('נובמבר 2026')).toBeInTheDocument();
-    expect(screen.getByText(/3 משחקים/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'ייבא' }));
+    await userEvent.click(screen.getByRole('button', { name: 'ייבא מ-Chess.com' }));
     expect(await screen.findByText(/סיכום/)).toHaveTextContent('3 משחקים');
     expect(screen.getByText('יובאו').nextSibling).toHaveTextContent('3');
+    expect(asked[0]).toBe('https://api.chess.com/pub/player/coach_tester/games/archives');
+    const games = await liveGames();
+    expect(games.every((g) => g.source === 'chesscom')).toBe(true);
+  });
+
+  it('says when there is no such player, and keeps the saved name', async () => {
+    fakeChesscom(404);
+    await saveProfile({ chessUsername: 'Coach_Tester' });
+    renderAt('/import/many');
+    const name = await screen.findByLabelText('שם המשתמש שלך ב-Chess.com');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'nobody_typo');
+    await userEvent.click(screen.getByRole('button', { name: 'ייבא מ-Chess.com' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('לא נמצא');
+    expect((await getProfile()).chessUsername).toBe('Coach_Tester');
+  });
+
+  it('still takes a PGN file', async () => {
+    renderAt('/import/many');
+    await userEvent.click(await screen.findByRole('button', { name: 'יש לי קובץ PGN' }));
+    const file = new File([read('multi.pgn')], 'month.pgn', { type: '' });
+    await userEvent.upload(screen.getByLabelText('בחר קובץ'), file);
+    expect(await screen.findByText(/3 משחקים/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'ייבא' }));
+    expect(await screen.findByText(/סיכום/)).toHaveTextContent('3 משחקים');
     await waitFor(async () => expect(await db.importBatches.count()).toBe(1));
   });
 });

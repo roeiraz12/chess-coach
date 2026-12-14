@@ -1,0 +1,88 @@
+/**
+ * Fetches the user's latest games from Chess.com's public API (ADR-0008, the owner's decision of
+ * 2026-12-14; the spec had the user download monthly files by hand). No sign-in and no key:
+ * the archives are public and the API allows requests from the browser.
+ *
+ *   GET /pub/player/{user}/games/archives → { archives: [month URLs, oldest first] }
+ *   GET {month URL}                        → { games: [{ pgn, end_time, time_control, rules }] }
+ *
+ * Months are read newest first, and only until enough games are found.
+ */
+import type { Speed } from '../../model/types';
+import { speedFromTimeControl } from '../pgn/headers';
+
+export const IMPORT_COUNTS = [10, 25, 50, 100] as const;
+export const RECOMMENDED_COUNT = 50;
+/** A player who barely plays: stop after this many empty months. */
+const MAX_MONTHS = 24;
+
+const API = 'https://api.chess.com/pub/player';
+
+export type ChesscomErrorKind = 'not-found' | 'network' | 'no-games';
+
+export class ChesscomError extends Error {
+  readonly kind: ChesscomErrorKind;
+  constructor(kind: ChesscomErrorKind) {
+    super(kind);
+    this.kind = kind;
+    this.name = 'ChesscomError';
+  }
+}
+
+interface ApiGame {
+  pgn?: string;
+  end_time: number;
+  time_control: string;
+  rules: string;
+}
+
+export interface FetchOptions {
+  count: number;
+  /** Empty = every time control. */
+  speeds: Speed[];
+  skipVariants: boolean;
+  onProgress?: (found: number, count: number) => void;
+  signal?: AbortSignal;
+  fetchImpl?: typeof fetch;
+}
+
+async function getJson<T>(url: string, options: FetchOptions): Promise<T> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  let response: Response;
+  try {
+    response = await fetchImpl(url, { signal: options.signal });
+  } catch (e) {
+    if (options.signal?.aborted) throw e;
+    throw new ChesscomError('network');
+  }
+  if (response.status === 404) throw new ChesscomError('not-found');
+  if (!response.ok) throw new ChesscomError('network');
+  return (await response.json()) as T;
+}
+
+/** The PGN of the user's latest `count` games that match, newest first, as one text. */
+export async function fetchLatestGames(username: string, options: FetchOptions): Promise<string> {
+  const user = encodeURIComponent(username.trim().toLowerCase());
+  const { archives } = await getJson<{ archives: string[] }>(
+    `${API}/${user}/games/archives`,
+    options,
+  );
+  const wanted = (g: ApiGame) =>
+    !!g.pgn &&
+    (!options.skipVariants || g.rules === 'chess') &&
+    (options.speeds.length === 0 || options.speeds.includes(speedFromTimeControl(g.time_control)));
+
+  const pgns: string[] = [];
+  for (const url of [...archives].reverse().slice(0, MAX_MONTHS)) {
+    const { games } = await getJson<{ games: ApiGame[] }>(url, options);
+    const newestFirst = [...games].sort((a, b) => b.end_time - a.end_time).filter(wanted);
+    for (const g of newestFirst) {
+      if (pgns.length >= options.count) break;
+      pgns.push(g.pgn!);
+    }
+    options.onProgress?.(pgns.length, options.count);
+    if (pgns.length >= options.count) break;
+  }
+  if (pgns.length === 0) throw new ChesscomError('no-games');
+  return pgns.join('\n\n');
+}

@@ -2,7 +2,7 @@ import { parseFen } from 'chessops/fen';
 import { Chess } from 'chessops/chess';
 import { BENCH_GAME_PGN, BENCH_POSITIONS, benchCriticalPlies } from './positions';
 import { pgnToPositions } from './pgn-positions';
-import { parseBestMove, parseInfo, toWhitePov, winPct } from './uci';
+import { parseBestMove, parseInfo, toWhitePov, winPct } from '../../services/engine/uci';
 import { hiddenBetween } from './bench';
 
 describe('bench material', () => {

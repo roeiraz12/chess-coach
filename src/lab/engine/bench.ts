@@ -2,11 +2,18 @@
  * The engine measurements, separated from the page so they read top to bottom.
  * Each function starts a fresh engine, runs one test and stops the engine.
  */
-import { UciClient, workerTransport, sideToMove, toWhitePov, type WhiteEval } from './uci';
+import {
+  UciClient,
+  workerTransport,
+  sideToMove,
+  toWhitePov,
+  type WhiteEval,
+} from '../../services/engine/uci';
 import { BENCH_POSITIONS, benchCriticalPlies } from './positions';
 import type { GamePositions } from './pgn-positions';
 
-export const ENGINE_DIR = '/engine/sf-19.0.1/';
+export { ENGINE_DIR } from '../../services/engine/config';
+import { ENGINE_DIR } from '../../services/engine/config';
 
 export interface BuildInfo {
   id: 'lite-single' | 'single' | 'lite' | 'full';

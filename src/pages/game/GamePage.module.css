@@ -11,16 +11,21 @@
   block-size: var(--page-height);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 6px;
 }
 
 .boardBox {
   flex: none;
-  /* Square board plus the eval bar: as wide as the screen, but leave about 360px for the rest. */
-  inline-size: min(100%, calc(var(--page-height) - 360px + 16px));
+  /*
+   * Board plus eval bar, as wide as the screen itself: it reaches past the page padding to the
+   * screen edges (align-self: center lets it overflow equally on both sides).
+   * On a short screen it gives way, but only after the move list has shrunk to about two rows:
+   * the other rows need about 194px (players 2 × 28, level row 48, buttons 56, gaps 34).
+   */
+  inline-size: min(100% + 2 * var(--space-4), var(--page-height) - 250px + 14px);
   align-self: center;
   display: flex;
-  gap: 4px;
+  gap: 2px;
 }
 
 .boardBox > :last-child {

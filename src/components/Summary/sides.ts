@@ -41,13 +41,12 @@ export interface SummaryRow {
 }
 
 /**
- * Only what matters (owner's choice): best moves always (an only move is a best move too),
- * a missed win and a blunder only when one of the sides had one.
+ * Only what matters (owner's choice): best moves always; an only move, a missed win and a
+ * blunder only when one of the sides had one. An only move has its own row, apart from best.
  */
 export function keyRows(mine: SideSummary, theirs: SideSummary): SummaryRow[] {
-  const best = (s: SideSummary) => s.counts.best + s.counts['only-move'];
-  const rows: SummaryRow[] = [{ kind: 'best', mine: best(mine), theirs: best(theirs) }];
-  for (const kind of ['missed-win', 'blunder'] as const) {
+  const rows: SummaryRow[] = [{ kind: 'best', mine: mine.counts.best, theirs: theirs.counts.best }];
+  for (const kind of ['only-move', 'missed-win', 'blunder'] as const) {
     if (mine.counts[kind] + theirs.counts[kind] > 0) {
       rows.push({ kind, mine: mine.counts[kind], theirs: theirs.counts[kind] });
     }

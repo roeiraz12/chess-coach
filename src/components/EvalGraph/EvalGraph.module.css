@@ -1,0 +1,29 @@
+/* Same colours as the eval bar beside the board. */
+.graph {
+  display: block;
+  flex: none;
+  inline-size: 100%;
+  block-size: var(--graph-height, 44px);
+  border-radius: 6px;
+  background: #403d39;
+  touch-action: none; /* a drag moves through the game, not the page */
+  cursor: pointer;
+}
+
+.white {
+  fill: #f4f1ea;
+}
+
+/* Lines keep their width however the graph is stretched. */
+.middle {
+  stroke: #8a857c;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.cursor {
+  stroke: var(--color-primary);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}

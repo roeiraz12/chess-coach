@@ -3,6 +3,7 @@
    * A table read right to left (the page is RTL): number · White · Black.
    * It scrolls inside its own box.
    */
+  flex: 1; /* in the game page's column: the room the other rows leave */
   overflow-y: auto;
   min-block-size: 0;
   display: grid;

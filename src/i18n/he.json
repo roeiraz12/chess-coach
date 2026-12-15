@@ -153,5 +153,6 @@
   "wizard.fileTitle": "ייבוא מקובץ",
   "settings.deleteAll": "מחק את כל הנתונים",
   "settings.deleteAllQuestion": "כל המשחקים, הניתוחים וההגדרות יימחקו מהמכשיר הזה. אי אפשר לבטל. למחוק?",
-  "settings.deleteAllYes": "כן, מחק הכל"
+  "settings.deleteAllYes": "כן, מחק הכל",
+  "analysis.graph": "גרף הערכה"
 }

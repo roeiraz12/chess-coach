@@ -9,6 +9,7 @@ import { MoveList } from '../../components/MoveList/MoveList';
 import { NavRow, type NavCommand } from '../../components/NavRow/NavRow';
 import { EvalBar } from '../../components/EvalBar/EvalBar';
 import { LevelRow } from '../../components/LevelRow/LevelRow';
+import { EvalGraph } from '../../components/EvalGraph/EvalGraph';
 import { evalText } from '../../services/analysis/format';
 import {
   currentNode,
@@ -89,7 +90,10 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   const level = chosenLevel ?? profile?.settings.analysisProfile ?? 'balanced';
   const analysis = useGameAnalysis(game, level);
   // Plies of the main line by node id: the analysis covers the main line only.
-  const mainPly = new Map(mainline(tree).map((n) => [n.id, n.ply]));
+  const line = mainline(tree);
+  const mainPly = new Map(line.map((n, i) => [n.id, i]));
+  const winPcts = line.map((_, i) => analysis.positionAt(i)?.winPct);
+  const anyEval = winPcts.some((w) => w !== undefined);
 
   useKeyboard(dispatch);
 
@@ -165,6 +169,18 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
         notation={notation}
         onSelect={(id) => dispatch({ type: 'goto', id })}
       />
+      {/* Under the moves (A2.3); only once the engine has said something. */}
+      {anyEval && (
+        <EvalGraph
+          winPcts={winPcts}
+          ply={ply}
+          orientation={orientation}
+          onSelect={(p) => {
+            const target = line[p];
+            if (target) dispatch({ type: 'goto', id: target.id });
+          }}
+        />
+      )}
     </section>
   );
 }

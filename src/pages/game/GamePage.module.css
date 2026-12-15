@@ -9,9 +9,14 @@
       env(safe-area-inset-top) - env(safe-area-inset-bottom)
   );
   block-size: var(--page-height);
+  --graph-room: 0px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.page:has(> svg:last-child) {
+  --graph-room: 50px;
 }
 
 .boardBox {
@@ -20,9 +25,13 @@
    * Board plus eval bar, as wide as the screen itself: it reaches past the page padding to the
    * screen edges (align-self: center lets it overflow equally on both sides).
    * On a short screen it gives way, but only after the move list has shrunk to about two rows:
-   * the other rows need about 194px (players 2 × 28, level row 48, buttons 56, gaps 34).
+   * the other rows need about 194px (players 2 × 28, level row 48, buttons 56, gaps 34),
+   * and the eval graph under the moves 50px more (--graph-room) once it is shown.
    */
-  inline-size: min(100% + 2 * var(--space-4), var(--page-height) - 250px + 14px);
+  inline-size: min(
+    100% + 2 * var(--space-4),
+    var(--page-height) - 250px + 14px - var(--graph-room)
+  );
   align-self: center;
   display: flex;
   gap: 2px;
@@ -31,10 +40,6 @@
 .boardBox > :last-child {
   flex: 1;
   min-inline-size: 0;
-}
-
-.page > :last-child {
-  flex: 1;
 }
 
 .player {

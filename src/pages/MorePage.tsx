@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import { t } from '../i18n/t';
 import styles from './Page.module.css';
 
-/** "More": settings, about and licenses, and the A0 lab. Training and openings come in later stages. */
+/** "More": settings, moving to another device, about and licenses, and the A0 lab. Training and openings come in later stages. */
 export function MorePage() {
   return (
     <section>
@@ -13,6 +13,12 @@ export function MorePage() {
           <Link to="/more/settings" className={styles.linkCard}>
             {t('more.settings')}
             <small>{t('more.settingsHint')}</small>
+          </Link>
+        </li>
+        <li>
+          <Link to="/more/transfer" className={styles.linkCard}>
+            {t('more.transfer')}
+            <small>{t('more.transferHint')}</small>
           </Link>
         </li>
         <li>

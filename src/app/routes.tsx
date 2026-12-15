@@ -5,6 +5,7 @@ import { StagePage } from '../pages/StagePage';
 import { MorePage } from '../pages/MorePage';
 import { SettingsPage } from '../pages/settings/SettingsPage';
 import { AboutPage } from '../pages/about/AboutPage';
+import { TransferPage } from '../pages/transfer/TransferPage';
 import { LibraryPage } from '../pages/library/LibraryPage';
 import { ImportPage } from '../pages/import/ImportPage';
 import { ImportWizard } from '../pages/import/ImportWizard';
@@ -35,6 +36,7 @@ export function AppRoutes() {
         <Route path="more" element={<MorePage />} />
         <Route path="more/settings" element={<SettingsPage />} />
         <Route path="more/about" element={<AboutPage />} />
+        <Route path="more/transfer" element={<TransferPage />} />
         <Route path="lab" element={lazyPage(<LabIndex />)} />
         <Route path="lab/engine" element={lazyPage(<EngineBench />)} />
         {/* Same page, served with COOP/COEP headers so multi-thread builds can run (_headers). */}

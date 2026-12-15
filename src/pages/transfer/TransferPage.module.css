@@ -1,0 +1,28 @@
+.note {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.actions {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* The file input is hidden; its <label> is the big button. */
+.fileInput {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  opacity: 0;
+}
+
+.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.result {
+  min-block-size: 1.5em;
+  margin: var(--space-4) 0 0;
+  font-weight: 600;
+}

@@ -172,5 +172,15 @@
   "about.role.storage": "שמירה במכשיר",
   "about.role.ui": "בניית המסכים",
   "about.engineFiles": "רישיון קבצי המנוע:",
-  "about.notChesscom": "האפליקציה לא קשורה ל-Chess.com. היא רק מורידה ממנו את המשחקים הציבוריים שלך."
+  "about.notChesscom": "האפליקציה לא קשורה ל-Chess.com. היא רק מורידה ממנו את המשחקים הציבוריים שלך.",
+  "more.transfer": "העברה בין מכשירים",
+  "more.transferHint": "מנתחים במחשב, צופים בטלפון",
+  "transfer.title": "העברה בין מכשירים",
+  "transfer.hint": "במחשב: ייצוא לקובץ. בטלפון: טעינת הקובץ. משחקים שכבר יש לא יוכפלו.",
+  "transfer.export": "ייצוא לקובץ",
+  "transfer.load": "טעינת קובץ",
+  "transfer.exported": "נשמרו {games} משחקים ו-{analyses} ניתוחים",
+  "transfer.loaded": "נוספו {added} משחקים · {known} כבר היו · {analyses} ניתוחים",
+  "transfer.error.not-transfer": "זה לא קובץ העברה של מאמן שחמט",
+  "transfer.error.newer-version": "הקובץ נוצר בגרסה חדשה יותר. עדכן את האפליקציה ונסה שוב"
 }

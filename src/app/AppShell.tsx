@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Outlet } from 'react-router';
 import { queueRunner } from '../services/analysis/queue';
+import { regradeOld } from '../services/analysis/regrade';
 import { reloadOnReset } from '../services/storage/clearAll';
 import { BottomNav } from './BottomNav';
 import { QueueBar } from '../components/QueueBar/QueueBar';
@@ -12,6 +13,8 @@ export function AppShell() {
   useEffect(() => {
     if (typeof Worker === 'undefined') return;
     queueRunner().start();
+    // Analyses from before the current grading rules (or from another device) are graded again.
+    void regradeOld();
   }, []);
   // "Delete all data" in another window: start again from the empty database.
   useEffect(() => reloadOnReset(), []);

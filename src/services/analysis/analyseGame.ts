@@ -22,6 +22,7 @@ import { winPct } from '../engine/uci';
 import { ALGORITHM_VERSION, CRITICAL_DROP_PCT, LEVEL_NODES, PASS2_MULTIPV } from '../engine/config';
 import { AbortError, type EngineService, type Priority } from '../engine/engineService';
 import { positionOf } from '../game/position';
+import { gameAccuracy, gradeMove, moveAccuracy, forMover } from './grade';
 import { uuidV5 } from '../pgn/hash';
 import { parseGames } from '../pgn/parse';
 import { mainline, type TreeNode } from '../pgn/tree';
@@ -115,20 +116,16 @@ function terminalEval(fen: string): PositionEval | null {
   return null;
 }
 
-function legalMoveCount(fen: string): number {
-  const pos = positionOf(fen);
-  if (!pos) return 0;
-  let n = 0;
-  for (const dests of pos.allDests().values()) n += dests.size();
-  return n;
-}
-
-/** One MoveAnalysis per move whose before and after positions are both analysed. */
+/**
+ * One MoveAnalysis per move whose before and after positions are both analysed, graded (A3).
+ * `bookPlies`: plies of moves that are in the opening book (from the openings data).
+ */
 export function buildMoves(
   positions: PositionEval[],
   line: TreeNode[],
   userColor: Color | null,
   nodes: number,
+  bookPlies: ReadonlySet<number> = new Set(),
 ): MoveAnalysis[] {
   const moves: MoveAnalysis[] = [];
   for (let ply = 1; ply < positions.length; ply++) {
@@ -136,11 +133,19 @@ export function buildMoves(
     const after = positions[ply]!;
     const node = line[ply]!;
     const fenBefore = line[ply - 1]!.fen;
+    const mover = moverOf(fenBefore);
+    const grade = gradeMove({
+      mover,
+      before,
+      after,
+      playedUci: node.uci,
+      isBook: bookPlies.has(ply),
+    });
     moves.push({
       ply,
       nodeId: node.id,
       positionKey: positionKey(fenBefore),
-      isUserMove: userColor === moverOf(fenBefore),
+      isUserMove: userColor === mover,
       playedUci: node.uci,
       bestUci: before.bestUci ?? '',
       bestLineUci: before.lineUci,
@@ -148,8 +153,10 @@ export function buildMoves(
       evalAfter: after.eval,
       winPctBefore: before.winPct,
       winPctAfter: after.winPct,
-      isBook: false, // A3
-      isOnlyMove: legalMoveCount(fenBefore) === 1,
+      moveAccuracy: moveAccuracy(forMover(before.winPct, mover), forMover(after.winPct, mover)),
+      classification: grade.classification,
+      isBook: grade.classification === 'book',
+      isOnlyMove: grade.isOnlyMove,
       tags: [],
       openingPrincipleFlags: [],
       opportunities: [],
@@ -164,6 +171,46 @@ export function buildMoves(
 }
 
 const zeroCounts = (): SideCounts => ({ blunders: 0, mistakes: 0, inaccuracies: 0, missedWins: 0 });
+
+/**
+ * Everything computed from the saved evals, without the engine: grades, counts per side and
+ * accuracy (A3). Run after every saved position, and again on old analyses when
+ * ALGORITHM_VERSION goes up (spec 8.6).
+ */
+export function deriveAnalysis(
+  analysis: GameAnalysis,
+  line: TreeNode[],
+  userColor: Color | null,
+  bookPlies: ReadonlySet<number> = new Set(),
+): GameAnalysis {
+  const moves = buildMoves(
+    analysis.positions,
+    line,
+    userColor,
+    analysis.nodesPerPosition,
+    bookPlies,
+  );
+  const counts = { white: zeroCounts(), black: zeroCounts() };
+  for (const m of moves) {
+    const side = counts[moverOf(line[m.ply - 1]!.fen)];
+    if (m.classification === 'blunder') side.blunders++;
+    else if (m.classification === 'mistake') side.mistakes++;
+    else if (m.classification === 'inaccuracy') side.inaccuracies++;
+    else if (m.classification === 'missed-win') side.missedWins++;
+  }
+  const accuracy = gameAccuracy(
+    analysis.positions.map((p) => p.winPct),
+    moverOf(line[0]!.fen),
+  );
+  return {
+    ...analysis,
+    moves,
+    counts,
+    accuracyWhite: accuracy.white,
+    accuracyBlack: accuracy.black,
+    algorithmVersion: ALGORITHM_VERSION,
+  };
+}
 
 export async function analyseGame(options: AnalyseGameOptions): Promise<GameAnalysis> {
   const { game, profile, engine, signal, onProgress } = options;
@@ -201,10 +248,11 @@ export async function analyseGame(options: AnalyseGameOptions): Promise<GameAnal
     deletedAt: null,
   };
   if (analysis.status === 'complete') return analysis;
+  const bookPlies = new Set<number>(); // filled from the openings data in the next task
 
   const save = async (progress: Progress) => {
     analysis.lastAnalyzedPly = analysis.positions.length - 1;
-    analysis.moves = buildMoves(analysis.positions, line, game.userColor, nodes);
+    Object.assign(analysis, deriveAnalysis(analysis, line, game.userColor, bookPlies));
     analysis.updatedAt = now();
     await database.analyses.put(analysis);
     onProgress?.(progress, analysis);

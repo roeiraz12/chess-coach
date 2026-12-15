@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { handOverFile } from '../../services/files/handOver';
+import { regradeOld } from '../../services/analysis/regrade';
 import {
   exportTransfer,
   loadTransfer,
@@ -40,7 +41,9 @@ export function TransferPage() {
     if (!chosen) return;
     setState({ kind: 'busy' });
     try {
-      setState({ kind: 'loaded', result: await loadTransfer(await chosen.text()) });
+      const result = await loadTransfer(await chosen.text());
+      await regradeOld(); // a file from an older app has older grades
+      setState({ kind: 'loaded', result });
     } catch (e) {
       const kind = e instanceof TransferError ? e.kind : 'not-transfer';
       setState({ kind: 'error', text: t(`transfer.error.${kind}`) });

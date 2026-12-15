@@ -34,5 +34,9 @@ export const PASS2_MULTIPV = 3;
 /** A search that has not answered after this long means the engine is stuck: restart it. */
 export const SEARCH_TIMEOUT_MS = 120_000;
 
-/** Bumped when the analysis algorithm changes, so old analyses can be found (8.6). */
-export const ALGORITHM_VERSION = 1;
+/**
+ * Bumped when what is computed from the evals changes (grades, accuracy, book), so old analyses
+ * are graded again from their saved evals, without the engine (8.6).
+ * 1: A2, evals only. 2: A3.1, grades and Lichess-style accuracy.
+ */
+export const ALGORITHM_VERSION = 2;

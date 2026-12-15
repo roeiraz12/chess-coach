@@ -147,3 +147,37 @@ describe('analyseGame', () => {
     ).rejects.toThrow('unsupported variant');
   });
 });
+
+describe('grades (A3)', () => {
+  it('grades every move, counts per side and scores accuracy', async () => {
+    const database = freshDb();
+    const a = await analyseGame({ game: game(), profile: 'fast', engine: fakeEngine(), database });
+    // 3...Nf6 (ply 6) lets White mate: a blunder by Black. The mate itself costs White nothing.
+    expect(a.moves[5]).toMatchObject({ ply: 6, classification: 'blunder', isUserMove: true });
+    expect(a.moves[6]?.classification).toBe('best');
+    expect(a.counts.black).toEqual({ blunders: 1, mistakes: 0, inaccuracies: 0, missedWins: 0 });
+    expect(a.counts.white.blunders).toBe(0);
+    expect(a.accuracyWhite).toBeGreaterThan(a.accuracyBlack!);
+    expect(a.algorithmVersion).toBe(2);
+  });
+
+  it('grades an old analysis again from its saved evals, without the engine', async () => {
+    const { regradeOld } = await import('./regrade');
+    const database = freshDb();
+    await database.games.add(game());
+    const a = await analyseGame({ game: game(), profile: 'fast', engine: fakeEngine(), database });
+    // As A2 saved it: evals, no grades.
+    await database.analyses.put({
+      ...a,
+      algorithmVersion: 1,
+      moves: a.moves.map((m) => ({ ...m, classification: undefined, moveAccuracy: undefined })),
+      accuracyWhite: undefined,
+      accuracyBlack: undefined,
+    });
+    expect(await regradeOld(database)).toBe(1);
+    const again = await database.analyses.get(a.id);
+    expect(again?.moves[5]?.classification).toBe('blunder');
+    expect(again?.accuracyBlack).toBeCloseTo(a.accuracyBlack!);
+    expect(await regradeOld(database)).toBe(0); // nothing left to do
+  });
+});

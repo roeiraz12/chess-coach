@@ -158,5 +158,19 @@
   "analysis.lines": "קווים",
   "analysis.noLines": "אין קווים לעמדה הזו",
   "analysis.hideLines": "מסעים",
-  "game.engineLine": "קו המנוע"
+  "game.engineLine": "קו המנוע",
+  "more.about": "אודות ורישיונות",
+  "more.aboutHint": "קוד פתוח, ממה האפליקציה בנויה",
+  "about.title": "אודות",
+  "about.lead": "מאמן שחמט הוא קוד פתוח ברישיון GPL-3.0. המשחקים והניתוחים נשמרים רק במכשיר שלך.",
+  "about.source": "קוד המקור",
+  "about.parts": "ממה האפליקציה בנויה",
+  "about.role.engine": "מנוע הניתוח",
+  "about.role.rules": "חוקי השחמט וקריאת PGN",
+  "about.role.board": "הלוח",
+  "about.role.pieces": "ציורי הכלים",
+  "about.role.storage": "שמירה במכשיר",
+  "about.role.ui": "בניית המסכים",
+  "about.engineFiles": "רישיון קבצי המנוע:",
+  "about.notChesscom": "האפליקציה לא קשורה ל-Chess.com. היא רק מורידה ממנו את המשחקים הציבוריים שלך."
 }

@@ -1,0 +1,53 @@
+.lead {
+  margin: 0 0 var(--space-3);
+}
+
+.heading {
+  font-size: 1.125rem;
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.parts {
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+/* One row per part: name and what it does · license at the far end. */
+.part {
+  min-block-size: var(--touch-target);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    'name license'
+    'role license';
+  align-items: center;
+  column-gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.name {
+  grid-area: name;
+  font-weight: 700;
+}
+
+.role {
+  grid-area: role;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.license {
+  grid-area: license;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-primary);
+  font-weight: 600;
+}

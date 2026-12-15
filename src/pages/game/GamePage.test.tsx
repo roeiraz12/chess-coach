@@ -129,6 +129,21 @@ describe('game screen', () => {
         </Routes>
       </MemoryRouter>,
     );
+    // The game is analysed: its summary pops up, the user's side (Black) first.
+    const summary = await screen.findByRole('dialog', { name: 'סיכום המשחק' });
+    expect(within(summary).getByRole('button', { name: 'אני' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(summary).getByRole('list', { name: 'אני' })).toHaveTextContent(/1טעות חמורה/);
+    await userEvent.click(within(summary).getByRole('button', { name: 'יריב' }));
+    expect(within(summary).getByRole('list', { name: 'יריב' })).toHaveTextContent(/0טעות חמורה/);
+    await userEvent.click(within(summary).getByRole('button', { name: 'סגירה' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /סיכום/ }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'סגירה' }));
+
     const nf6 = await screen.findByRole('button', { name: /f6.*טעות חמורה/ });
     expect(screen.queryByRole('button', { name: 'מה עדיף?' })).toBeNull();
     await userEvent.click(nf6);

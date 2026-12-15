@@ -7,6 +7,7 @@ import { Board } from '../../components/Board/Board';
 import { ChessToken } from '../../components/ChessToken';
 import { MoveList } from '../../components/MoveList/MoveList';
 import { badgeOf } from '../../components/GradeBadge/badges';
+import { Summary } from '../../components/Summary/Summary';
 import { NavRow, type NavCommand } from '../../components/NavRow/NavRow';
 import { EvalBar } from '../../components/EvalBar/EvalBar';
 import { LevelRow } from '../../components/LevelRow/LevelRow';
@@ -94,6 +95,10 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   const [chosenLevel, setLevel] = useState<AnalysisProfile | null>(null);
   const level = chosenLevel ?? profile?.settings.analysisProfile ?? 'balanced';
   const analysis = useGameAnalysis(game, level);
+  // The summary pops up the first time the chosen level is done in front of the user: on opening
+  // an analysed game, or when the analysis finishes. Closing it is remembered per level.
+  const [summaryClosedFor, setSummaryClosedFor] = useState<AnalysisProfile | null>(null);
+  const summaryOpen = analysis.complete !== undefined && summaryClosedFor !== level;
   // Plies of the main line by node id: the analysis covers the main line only.
   const line = mainline(tree);
   const mainPly = new Map(line.map((n, i) => [n.id, i]));
@@ -160,6 +165,7 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
         run={analysis.run}
         onStop={analysis.stop}
         onResume={analysis.resume}
+        onSummary={() => setSummaryClosedFor(null)}
       />
       <NavRow
         onCommand={onCommand}
@@ -207,6 +213,14 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
             const target = line[p];
             if (target) dispatch({ type: 'goto', id: target.id });
           }}
+        />
+      )}
+      {summaryOpen && (
+        <Summary
+          analysis={analysis.complete!}
+          userColor={game.userColor}
+          startColor={turnOf(line[0]!.fen)}
+          onClose={() => setSummaryClosedFor(level)}
         />
       )}
     </section>

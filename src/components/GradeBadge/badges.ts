@@ -49,8 +49,9 @@ const STAR = Array.from({ length: 10 }, (_, i) => {
   return `${(50 + r * Math.cos(a)).toFixed(1)},${(52 + r * Math.sin(a)).toFixed(1)}`;
 }).join(' ');
 
+// direction="ltr": inside the RTL page "?!" would be drawn as "!?" (lesson 3).
 const text = (s: string, size: number) =>
-  `<text x="50" y="53" text-anchor="middle" dominant-baseline="central" fill="#fff" ` +
+  `<text x="50" y="53" direction="ltr" text-anchor="middle" dominant-baseline="central" fill="#fff" ` +
   `font-family="Arial, sans-serif" font-weight="700" font-size="${size}">${s}</text>`;
 
 const SYMBOL: Record<BadgeKind, string> = {

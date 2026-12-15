@@ -190,5 +190,13 @@
   "grade.inaccuracy": "אי-דיוק",
   "grade.mistake": "טעות",
   "grade.blunder": "טעות חמורה",
-  "grade.missedWin": "החמצת ניצחון"
+  "grade.missedWin": "החמצת ניצחון",
+  "summary.title": "סיכום המשחק",
+  "summary.me": "אני",
+  "summary.opponent": "יריב",
+  "summary.white": "לבן",
+  "summary.black": "שחור",
+  "summary.accuracy": "דיוק",
+  "summary.close": "סגירה",
+  "analysis.summary": "סיכום"
 }

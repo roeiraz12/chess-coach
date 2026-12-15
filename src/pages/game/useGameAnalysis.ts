@@ -1,6 +1,12 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import type { AnalysisProfile, Game, MoveAnalysis, PositionEval } from '../../model/types';
+import type {
+  AnalysisProfile,
+  Game,
+  GameAnalysis,
+  MoveAnalysis,
+  PositionEval,
+} from '../../model/types';
 import { db } from '../../db/db';
 import { LEVEL_ORDER } from '../../services/engine/config';
 import type { Progress } from '../../services/analysis/analyseGame';
@@ -22,6 +28,8 @@ export interface GameAnalysisState {
   /** The graded move that led to a main-line ply (A3), from the same analyses, in the same order. */
   moveAt: (ply: number) => MoveAnalysis | undefined;
   run: RunState;
+  /** The finished analysis at the chosen level, for the summary (A3). */
+  complete: GameAnalysis | undefined;
   stop: () => void;
   resume: () => void;
 }
@@ -68,6 +76,7 @@ export function useGameAnalysis(game: Game, level: AnalysisProfile): GameAnalysi
     // moves[i] is the move into ply i + 1 (buildMoves starts at ply 1).
     moveAt: (ply) => ordered.find((a) => a.moves[ply - 1]?.ply === ply)?.moves[ply - 1],
     run,
+    complete: complete ? ordered[0] : undefined,
     stop: () => queueRunner().pause(),
     resume: () => {
       queueRunner().resume();

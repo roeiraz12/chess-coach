@@ -9,7 +9,7 @@ import styles from './LevelRow.module.css';
  * The analysis level row under the board (lesson 15):
  * ▼ simpler · level and eval (or progress) · deeper ▲. An arrow is off at the end of the scale.
  * The middle is a button: it stops a running analysis and resumes a stopped one. Once the game
- * is analysed it only shows the eval (engine lines live behind "what was better?", A3).
+ * is analysed it shows the eval and opens the game's summary again (A3).
  */
 export function LevelRow({
   level,
@@ -18,6 +18,7 @@ export function LevelRow({
   run,
   onStop,
   onResume,
+  onSummary,
 }: {
   level: AnalysisProfile;
   onLevel: (level: AnalysisProfile) => void;
@@ -25,6 +26,7 @@ export function LevelRow({
   run: RunState;
   onStop: () => void;
   onResume: () => void;
+  onSummary?: () => void;
 }) {
   const i = LEVEL_ORDER.indexOf(level);
   const simpler = LEVEL_ORDER[i - 1];
@@ -46,6 +48,15 @@ export function LevelRow({
     action = onResume;
   } else if (run.kind === 'unsupported') {
     status = t('analysis.unsupported');
+  } else if (onSummary) {
+    status = (
+      <>
+        {evalLabel && <ChessToken>{evalLabel}</ChessToken>}
+        {evalLabel && ' · '}
+        {t('analysis.summary')}
+      </>
+    );
+    action = onSummary;
   } else {
     status = evalLabel ? <ChessToken>{evalLabel}</ChessToken> : '';
   }

@@ -6,6 +6,7 @@ import { useProfile } from '../../hooks/useProfile';
 import { Board } from '../../components/Board/Board';
 import { ChessToken } from '../../components/ChessToken';
 import { MoveList } from '../../components/MoveList/MoveList';
+import { badgeOf } from '../../components/GradeBadge/badges';
 import { NavRow, type NavCommand } from '../../components/NavRow/NavRow';
 import { EvalBar } from '../../components/EvalBar/EvalBar';
 import { LevelRow } from '../../components/LevelRow/LevelRow';
@@ -115,6 +116,8 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   const ply = mainPly.get(nav.cursor);
   const here = ply === undefined ? undefined : analysis.positionAt(ply);
   const bestMove = here?.bestUci ?? undefined;
+  const gradeAt = (p: number | undefined) =>
+    p === undefined || p === 0 ? undefined : badgeOf(analysis.moveAt(p));
 
   function onCommand(cmd: NavCommand) {
     if (cmd === 'flip') setOrientation((o) => (o === 'white' ? 'black' : 'white'));
@@ -136,6 +139,7 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           lastMove={node.uci || undefined}
           nextMove={nextMove}
           bestMove={bestMove}
+          badge={gradeAt(ply)}
           onMove={(from, to) => dispatch({ type: 'move', from, to })}
         />
       </div>
@@ -185,6 +189,7 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           cursor={nav.cursor}
           notation={notation}
           onSelect={(id) => dispatch({ type: 'goto', id })}
+          badgeOf={(id) => gradeAt(mainPly.get(id))}
         />
       )}
       {/* Under the moves (A2.3); only once the engine has said something. */}

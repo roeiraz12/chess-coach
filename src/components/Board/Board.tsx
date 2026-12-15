@@ -6,6 +6,7 @@ import type { Dests, Key } from '@lichess-org/chessground/types';
 import '@lichess-org/chessground/assets/chessground.base.css';
 import '@lichess-org/chessground/assets/chessground.brown.css';
 import '@lichess-org/chessground/assets/chessground.cburnett.css';
+import { badgeSvg, type BadgeKind } from '../GradeBadge/badges';
 import styles from './Board.module.css';
 
 export interface BoardProps {
@@ -20,6 +21,8 @@ export interface BoardProps {
   nextMove?: string;
   /** UCI of the engine's best move here: a blue arrow with ★ (lesson 12). */
   bestMove?: string;
+  /** The grade of the move that led here: a badge in the corner of its square (lesson 11). */
+  badge?: BadgeKind;
   onMove: (from: string, to: string) => void;
 }
 
@@ -51,7 +54,7 @@ export function Board(props: BoardProps) {
     return () => ground.current?.destroy();
   }, []);
 
-  const { fen, orientation, turnColor, check, dests, lastMove, nextMove, bestMove } = props;
+  const { fen, orientation, turnColor, check, dests, lastMove, nextMove, bestMove, badge } = props;
   useEffect(() => {
     const squares = (uci: string) => [uci.slice(0, 2), uci.slice(2, 4)] as [Key, Key];
     const arrow = (uci: string, brush: string): DrawShape => {
@@ -62,6 +65,11 @@ export function Board(props: BoardProps) {
     // When the next move is also the best one, a single blue arrow (lesson 12).
     if (nextMove && nextMove !== bestMove) shapes.push(arrow(nextMove, 'paleGrey'));
     if (bestMove) shapes.push({ ...arrow(bestMove, 'blue'), label: { text: '★' } });
+    if (badge && lastMove) {
+      // chessground draws custom SVG in a 100×100 box over the square: the badge goes top-right.
+      const html = `<g transform="translate(58 2) scale(0.4)">${badgeSvg(badge)}</g>`;
+      shapes.push({ orig: squares(lastMove)[1], customSvg: { html } });
+    }
     ground.current?.set({
       fen,
       orientation,
@@ -71,7 +79,7 @@ export function Board(props: BoardProps) {
       movable: { color: turnColor, dests },
       drawable: { autoShapes: shapes },
     });
-  }, [fen, orientation, turnColor, check, dests, lastMove, nextMove, bestMove]);
+  }, [fen, orientation, turnColor, check, dests, lastMove, nextMove, bestMove, badge]);
 
   return (
     <div className={styles.wrap} dir="ltr">

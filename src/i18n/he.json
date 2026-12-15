@@ -183,5 +183,14 @@
   "transfer.loaded": "נוספו {added} משחקים · {known} כבר היו · {analyses} ניתוחים",
   "transfer.error.not-transfer": "זה לא קובץ העברה של מאמן שחמט",
   "transfer.error.newer-version": "הקובץ נוצר בגרסה חדשה יותר. עדכן את האפליקציה ונסה שוב",
-  "about.role.openings": "שמות הפתיחות ומסעי הספר"
+  "about.role.openings": "שמות הפתיחות ומסעי הספר",
+  "grade.book": "מסע ספר",
+  "grade.best": "הטוב ביותר",
+  "grade.onlyMove": "מסע יחיד",
+  "grade.excellent": "מצוין",
+  "grade.good": "טוב",
+  "grade.inaccuracy": "אי-דיוק",
+  "grade.mistake": "טעות",
+  "grade.blunder": "טעות חמורה",
+  "grade.missedWin": "החמצת ניצחון"
 }

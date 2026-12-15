@@ -2,6 +2,8 @@ import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { displaySan, nagText } from '../../services/pgn/notation';
 import type { GameTree, TreeNode } from '../../services/pgn/tree';
 import type { MoveNotation } from '../../model/types';
+import { GradeBadge } from '../GradeBadge/GradeBadge';
+import type { BadgeKind } from '../GradeBadge/badges';
 import { t } from '../../i18n/t';
 import styles from './MoveList.module.css';
 
@@ -15,6 +17,8 @@ interface Props {
   cursor: string;
   notation: MoveNotation;
   onSelect: (id: string) => void;
+  /** The grade badge of a main-line move, once it is analysed (A3). */
+  badgeOf?: (nodeId: string) => BadgeKind | undefined;
 }
 
 /**
@@ -23,7 +27,7 @@ interface Props {
  * (owner's choice). Variations and comments sit between rows, as a flowing line.
  * Every move is a button: tap to jump there. Moves are LTR inside the RTL page (lesson 3).
  */
-export function MoveList({ tree, free, cursor, notation, onSelect }: Props) {
+export function MoveList({ tree, free, cursor, notation, onSelect, badgeOf }: Props) {
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -31,6 +35,11 @@ export function MoveList({ tree, free, cursor, notation, onSelect }: Props) {
       ?.querySelector('[aria-current="true"]')
       ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [cursor]);
+
+  const badge = (id: string) => {
+    const kind = badgeOf?.(id);
+    return kind && <GradeBadge kind={kind} />;
+  };
 
   const move = (n: TreeNode, withNumber: boolean) => (
     <button
@@ -46,6 +55,7 @@ export function MoveList({ tree, free, cursor, notation, onSelect }: Props) {
       {displaySan(n.san, notation)}
       {nagText(n.nags)}
       {PDI}
+      {badge(n.id)}
     </button>
   );
 
@@ -94,6 +104,7 @@ export function MoveList({ tree, free, cursor, notation, onSelect }: Props) {
         {displaySan(n.san, notation)}
         {nagText(n.nags)}
         {PDI}
+        {badge(n.id)}
       </button>
     ) : (
       <span key={key} className={styles.gap} aria-hidden="true">

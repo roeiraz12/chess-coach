@@ -3,9 +3,11 @@
    * A table read right to left (the page is RTL): number · White · Black.
    * It scrolls inside its own box.
    */
-  flex: 1; /* in the game page's column: the room the other rows leave */
+  /* In the game page's column: at least --moves-min-height, more if the screen has room. */
+  flex: 1 0 var(--moves-min-height, 0px);
+  min-block-size: var(--moves-min-height, 0px);
   overflow-y: auto;
-  min-block-size: 0;
+  position: relative; /* the moves' offsetTop is measured from here */
   display: grid;
   grid-template-columns: 2.75rem 1fr 1fr;
   grid-auto-rows: min-content;

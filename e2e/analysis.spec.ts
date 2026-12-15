@@ -23,7 +23,7 @@ async function shownDone(page: Page): Promise<number> {
   return Number(/מנתח (\d+)\//.exec(text ?? '')![1]);
 }
 
-test('analyses a game with the real engine, resumes after a reload, then shows graph and grade badges', async ({
+test('analyses a game with the real engine, resumes after a reload, then shows the summary, graph and grade badges', async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -47,7 +47,11 @@ test('analyses a game with the real engine, resumes after a reload, then shows g
   expect(await shownDone(page)).toBeGreaterThanOrEqual(before);
 
   // Done: every move has its grade badge, and the eval graph is under the moves.
-  await expect(page.getByText(/מנתח \d+\/\d+/)).toBeHidden({ timeout: 120_000 });
+  // Done in front of the user: the summary pops up; a tap on "close" closes it.
+  const summary = page.getByRole('dialog', { name: 'סיכום המשחק' });
+  await expect(summary).toBeVisible({ timeout: 120_000 });
+  await summary.getByRole('button', { name: 'סגירה' }).click();
+  await expect(summary).toBeHidden();
   await expect(page.getByRole('img', { name: 'גרף הערכה' })).toBeVisible();
   await expect(page.locator('[data-grade]').first()).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: /הבא/ }).click();

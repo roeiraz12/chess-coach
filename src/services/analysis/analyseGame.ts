@@ -189,6 +189,14 @@ export async function saveOpening(game: Game, o: OpeningInfo, database: ChessCoa
   });
 }
 
+/** Each side's accuracy, kept on the game so the library need not read the analyses (A3). */
+export async function saveAccuracy(game: Game, analysis: GameAnalysis, database: ChessCoachDb) {
+  if (analysis.status !== 'complete') return;
+  await database.games.update(game.id, {
+    accuracy: { white: analysis.accuracyWhite, black: analysis.accuracyBlack },
+  });
+}
+
 /**
  * Everything computed from the saved evals, without the engine: grades, counts per side and
  * accuracy (A3). Run after every saved position, and again on old analyses when
@@ -327,5 +335,6 @@ export async function analyseGame(options: AnalyseGameOptions): Promise<GameAnal
   analysis.multiPv = critical.length > 0 ? PASS2_MULTIPV : 1;
   analysis.status = 'complete';
   await save({ done: total, total, pass: 2 });
+  await saveAccuracy(game, analysis, database);
   return analysis;
 }

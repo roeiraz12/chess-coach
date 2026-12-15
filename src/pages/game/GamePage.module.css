@@ -1,22 +1,19 @@
 /*
- * Everything fits one phone screen (owner's rule, lesson 1): players, board, buttons, and the
- * move list takes what is left and scrolls inside itself. The height is the screen minus the
- * shell's padding and the bottom navigation (AppShell.module.css).
+ * The first screen holds players, board and buttons (lesson 1). Under them the move list,
+ * larger, and the eval graph below it: the page may scroll to them (owner's choice, A3).
+ * --page-height is the screen minus the shell's padding and the bottom navigation.
  */
 .page {
   --page-height: calc(
     100dvh - var(--nav-height) - var(--queue-height) - 2 * var(--space-4) -
       env(safe-area-inset-top) - env(safe-area-inset-bottom)
   );
-  block-size: var(--page-height);
-  --graph-room: 0px;
+  min-block-size: var(--page-height);
+  --moves-min-height: 45dvh;
+  --graph-height: 96px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-
-.page:has(> svg:last-child) {
-  --graph-room: 50px;
 }
 
 .boardBox {
@@ -24,14 +21,11 @@
   /*
    * Board plus eval bar, as wide as the screen itself: it reaches past the page padding to the
    * screen edges (align-self: center lets it overflow equally on both sides).
-   * On a short screen it gives way, but only after the move list has shrunk to about two rows:
-   * the other rows need about 194px (players 2 × 28, level row 48, buttons 56, gaps 34),
-   * and the eval graph under the moves 50px more (--graph-room) once it is shown.
+   * On a short screen it gives way, so that the first screen still shows the buttons and about
+   * two rows of moves: the other rows need about 194px (players 2 × 28, level row 48,
+   * buttons 56, gaps 34).
    */
-  inline-size: min(
-    100% + 2 * var(--space-4),
-    var(--page-height) - 250px + 14px - var(--graph-room)
-  );
+  inline-size: min(100% + 2 * var(--space-4), var(--page-height) - 250px + 14px);
   align-self: center;
   display: flex;
   gap: 2px;

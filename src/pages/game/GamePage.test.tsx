@@ -129,15 +129,18 @@ describe('game screen', () => {
         </Routes>
       </MemoryRouter>,
     );
-    // The game is analysed: its summary pops up, the user's side (Black) first.
+    // The game is analysed: its summary pops up, the user (Black) against the opponent.
     const summary = await screen.findByRole('dialog', { name: 'סיכום המשחק' });
-    expect(within(summary).getByRole('button', { name: 'אני' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    expect(within(summary).getByRole('list', { name: 'אני' })).toHaveTextContent(/1טעות חמורה/);
-    await userEvent.click(within(summary).getByRole('button', { name: 'יריב' }));
-    expect(within(summary).getByRole('list', { name: 'יריב' })).toHaveTextContent(/0טעות חמורה/);
+    const cells = (name: RegExp) =>
+      within(summary).getByRole('rowheader', { name }).parentElement!.querySelectorAll('td');
+    expect([...cells(/טעות חמורה/)].map((c) => c.textContent)).toEqual(['1', '0']);
+    expect(
+      within(summary)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['אני', 'יריב']);
+    expect(within(summary).queryByRole('rowheader', { name: /החמצת ניצחון/ })).toBeNull();
+    expect(within(summary).getByRole('rowheader', { name: /הטוב ביותר/ })).toBeInTheDocument();
     await userEvent.click(within(summary).getByRole('button', { name: 'סגירה' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /סיכום/ }));

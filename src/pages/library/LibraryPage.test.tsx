@@ -52,6 +52,27 @@ describe('library page', () => {
     expect(screen.getByText('opponent_four')).toBeInTheDocument();
   });
 
+  it("shows an analysed game's accuracy for the user's side and colors its row", async () => {
+    const { items } = await importGames(read('multi.pgn'), {
+      source: 'file',
+      filters: NO_FILTERS,
+      username: 'coach_tester',
+    });
+    const id = items.find((i) => i.gameId)!.gameId!;
+    const game = (await db.games.get(id))!;
+    const mine =
+      game.userColor === 'white' ? { white: 87.54, black: 61 } : { white: 61, black: 87.54 };
+    await db.games.update(id, { accuracy: mine });
+    renderPage();
+    const row = (await screen.findByText(/דיוק/)).closest('li')!;
+    expect(row).toHaveTextContent('דיוק ⁦87.5⁩');
+    expect(row).toHaveAttribute('data-analysed', 'true');
+    const others = within(screen.getByRole('list'))
+      .getAllByRole('listitem')
+      .filter((li) => li !== row);
+    for (const li of others) expect(li).toHaveAttribute('data-analysed', 'false');
+  });
+
   it('deletes a game after confirmation (soft delete)', async () => {
     await importGames(read('chesscom-single.pgn'), {
       source: 'paste',

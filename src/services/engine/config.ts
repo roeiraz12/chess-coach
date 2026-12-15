@@ -38,5 +38,6 @@ export const SEARCH_TIMEOUT_MS = 120_000;
  * Bumped when what is computed from the evals changes (grades, accuracy, book), so old analyses
  * are graded again from their saved evals, without the engine (8.6).
  * 1: A2, evals only. 2: A3.1, grades and Lichess-style accuracy.
+ * 3: A3.1, each side's accuracy also kept on the game (for the library).
  */
-export const ALGORITHM_VERSION = 2;
+export const ALGORITHM_VERSION = 3;

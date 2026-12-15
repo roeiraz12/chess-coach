@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, liveGames } from '../../db/db';
-import { analysedGameIds } from '../../services/analysis/queue';
+import { analysedGameIds, queueStore } from '../../services/analysis/queue';
 import { ChessToken } from '../../components/ChessToken';
 import { exportPgn } from '../../services/library/exportPgn';
 import { monthLabel } from '../../services/library/months';
@@ -18,10 +18,13 @@ import {
 } from '../../services/library/library';
 import { t, type StringKey } from '../../i18n/t';
 import type { Game, Speed } from '../../model/types';
+import type { Progress } from '../../services/analysis/analyseGame';
 import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
 import styles from './LibraryPage.module.css';
 
+const LRI = '\u2066';
+const PDI = '\u2069';
 const SPEEDS: Speed[] = ['bullet', 'blitz', 'rapid', 'classical', 'daily'];
 const dateFormat = new Intl.DateTimeFormat('he-IL', {
   day: 'numeric',
@@ -33,6 +36,7 @@ const dateFormat = new Intl.DateTimeFormat('he-IL', {
 export function LibraryPage() {
   const games = useLiveQuery(() => liveGames(), []);
   const analysed = useLiveQuery(() => analysedGameIds(), []);
+  const queue = useSyncExternalStore(queueStore.subscribe, queueStore.get);
   const [filters, setFiltersState] = useState(rememberedFilters);
   const [showFilters, setShowFilters] = useState(false);
   const setFilters = (f: LibraryFilters) => {
@@ -118,7 +122,14 @@ export function LibraryPage() {
       ) : (
         <ul className={styles.list}>
           {shown.map((g) => (
-            <GameRow key={g.id} game={g} analysed={analysed?.has(g.id) ?? false} />
+            <GameRow
+              key={g.id}
+              game={g}
+              analysed={g.accuracy !== undefined || (analysed?.has(g.id) ?? false)}
+              progress={
+                queue.current?.gameId === g.id ? (queue.current.progress ?? null) : undefined
+              }
+            />
           ))}
         </ul>
       )}
@@ -281,9 +292,33 @@ function ResultBadge({ game }: { game: Game }) {
   );
 }
 
-function GameRow({ game, analysed }: { game: Game; analysed: boolean }) {
+/** The user's accuracy in the game; both sides ("white / black") when their color is unknown. */
+function accuracyText(game: Game): string | undefined {
+  const a = game.accuracy;
+  if (!a) return undefined;
+  const one = (v: number | undefined) => (v === undefined ? '–' : v.toFixed(1));
+  if (game.userColor) return a[game.userColor] === undefined ? undefined : one(a[game.userColor]);
+  return `${one(a.white)} / ${one(a.black)}`;
+}
+
+/**
+ * A game in the library. An analysed game's row has its own background and shows the user's
+ * accuracy; while the engine works on a game, that background fills the row with the progress
+ * (owner's choice, A3). `progress`: undefined = not being analysed now, null = just started.
+ */
+function GameRow({
+  game,
+  analysed,
+  progress,
+}: {
+  game: Game;
+  analysed: boolean;
+  progress?: Progress | null;
+}) {
   const [mode, setMode] = useState<'closed' | 'actions' | 'confirm'>('closed');
   const opponent = opponentOf(game);
+  const accuracy = accuracyText(game);
+  const running = progress !== undefined;
 
   async function remove() {
     const now = new Date().toISOString();
@@ -291,7 +326,14 @@ function GameRow({ game, analysed }: { game: Game; analysed: boolean }) {
   }
 
   return (
-    <li className={styles.item}>
+    <li className={styles.item} data-analysed={analysed && !running}>
+      {running && (
+        <span
+          className={styles.fill}
+          aria-hidden="true"
+          style={{ inlineSize: `${progress ? (100 * progress.done) / progress.total : 0}%` }}
+        />
+      )}
       <div className={styles.row}>
         <Link to={`/game/${game.id}`} className={styles.open}>
           <span
@@ -313,7 +355,11 @@ function GameRow({ game, analysed }: { game: Game; analysed: boolean }) {
             <span className={styles.meta}>
               {game.date && <span>{dateFormat.format(new Date(game.date))}</span>}
               {game.speed !== 'unknown' && <span>{t(`speed.${game.speed}`)}</span>}
-              {analysed && <span className={styles.analysed}>✓ {t('library.analysed')}</span>}
+              {accuracy && (
+                <span className={styles.accuracy}>
+                  {t('library.accuracy', { value: LRI + accuracy + PDI })}
+                </span>
+              )}
               {!game.userColor && <span className={styles.tag}>{t('library.colorUnknown')}</span>}
               {game.exclusionReason && (
                 <span className={styles.tag}>

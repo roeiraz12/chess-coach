@@ -30,10 +30,15 @@ interface Props {
 export function MoveList({ tree, free, cursor, notation, onSelect, badgeOf }: Props) {
   const box = useRef<HTMLDivElement>(null);
 
+  // Keep the current move in sight inside the list only: scrollIntoView would also scroll the
+  // page down to the list at every "next".
   useEffect(() => {
-    box.current
-      ?.querySelector('[aria-current="true"]')
-      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    const list = box.current;
+    const el = list?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!list || !el) return;
+    if (el.offsetTop < list.scrollTop) list.scrollTop = el.offsetTop;
+    else if (el.offsetTop + el.offsetHeight > list.scrollTop + list.clientHeight)
+      list.scrollTop = el.offsetTop + el.offsetHeight - list.clientHeight;
   }, [cursor]);
 
   const badge = (id: string) => {

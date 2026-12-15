@@ -84,12 +84,30 @@
 }
 
 .item {
+  position: relative;
+  overflow: hidden;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
 }
 
+/* An analysed game: a tint of the primary color (A3). */
+.item[data-analysed='true'] {
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+}
+
+/* While the engine works on the game, the same tint fills the row from its start. */
+.fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+  transition: inline-size 0.3s;
+}
+
 .row {
+  position: relative; /* above the fill */
   display: flex;
   align-items: stretch;
 }
@@ -156,9 +174,9 @@
   border: 1px solid var(--color-border);
 }
 
-.analysed {
+.accuracy {
   color: var(--color-primary);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .result {
@@ -189,6 +207,7 @@
 }
 
 .actions {
+  position: relative; /* above the fill */
   padding: 0 var(--space-3) var(--space-3);
 }
 

@@ -1,5 +1,6 @@
 import { t } from './t';
 import he from './he.json';
+import raw from './he.json?raw';
 
 describe('t()', () => {
   it('returns the Hebrew string', () => {
@@ -16,5 +17,10 @@ describe('t()', () => {
 
   it('has no empty strings', () => {
     for (const [key, value] of Object.entries(he)) expect(value, key).not.toBe('');
+  });
+
+  it('has no key twice (JSON keeps only the last one, silently)', () => {
+    const keys = [...raw.matchAll(/^\s*"([^"]+)":/gm)].map((m) => m[1]);
+    expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]);
   });
 });

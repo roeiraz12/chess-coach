@@ -120,6 +120,8 @@ export interface Game extends SyncMeta {
   eco?: string;
   openingName?: string;
   bookExitPly?: number;
+  /** Accuracy of each side from the last finished analysis (A3), for the library row. */
+  accuracy?: { white?: number; black?: number };
   excludedFromStats: boolean;
   exclusionReason?: ExclusionReason;
   importBatchId?: Id;

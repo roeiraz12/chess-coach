@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ChessCoachDb } from '../../db/db';
 import type { EngineId, Eval, Game } from '../../model/types';
 import { AbortError, isAbort, type AnalyseOptions } from '../engine/engineService';
+import { ALGORITHM_VERSION } from '../engine/config';
 import { analyseGame, findAnalysis } from './analyseGame';
 
 // 3...Nf6?? lets White mate at once. Positions: ply 0 (start) to ply 7 (after Qxf7#).
@@ -158,7 +159,7 @@ describe('grades (A3)', () => {
     expect(a.counts.black).toEqual({ blunders: 1, mistakes: 0, inaccuracies: 0, missedWins: 0 });
     expect(a.counts.white.blunders).toBe(0);
     expect(a.accuracyWhite).toBeGreaterThan(a.accuracyBlack!);
-    expect(a.algorithmVersion).toBe(2);
+    expect(a.algorithmVersion).toBe(ALGORITHM_VERSION);
   });
 
   it('grades known opening moves as book and names the opening on the game', async () => {
@@ -170,6 +171,8 @@ describe('grades (A3)', () => {
     const saved = await database.games.get('g1');
     expect(saved?.openingName).toMatch(/Bishop's Opening/);
     expect(saved?.bookExitPly).toBe(6);
+    // Each side's accuracy is kept on the game, for the library.
+    expect(saved?.accuracy).toEqual({ white: a.accuracyWhite, black: a.accuracyBlack });
   });
 
   it('grades an old analysis again from its saved evals, without the engine', async () => {

@@ -1,17 +1,17 @@
-import { useState } from 'react';
 import type { Color, GameAnalysis } from '../../model/types';
 import { t } from '../../i18n/t';
 import { GradeBadge } from '../GradeBadge/GradeBadge';
 import { BADGE_LABEL } from '../GradeBadge/badges';
-import { sideSummary, SUMMARY_KINDS } from './sides';
+import { keyRows, sideSummary } from './sides';
 import styles from './Summary.module.css';
 
 const other = (c: Color): Color => (c === 'white' ? 'black' : 'white');
+const accuracyText = (a: number | undefined) => (a === undefined ? '–' : a.toFixed(1));
 
 /**
- * The game's summary (A3): accuracy and how many moves of each grade. The user's side first,
- * the opponent's one tap away. A tap outside the card, or on "close", closes it.
- * Without a known user color, the sides are named White and Black.
+ * The game's summary (A3), as a scoreboard: the user against the opponent, side by side.
+ * Accuracy, best moves, and a missed win or a blunder only when there was one (owner's choice).
+ * A tap outside the card, or on "close", closes it. Without a known user color: White, Black.
  */
 export function Summary({
   analysis,
@@ -24,11 +24,13 @@ export function Summary({
   startColor: Color;
   onClose: () => void;
 }) {
-  const first = userColor ?? 'white';
-  const [side, setSide] = useState<Color>(first);
-  const summary = sideSummary(analysis, side, startColor);
+  const me = userColor ?? 'white';
+  const mine = sideSummary(analysis, me, startColor);
+  const theirs = sideSummary(analysis, other(me), startColor);
   const name = (c: Color) =>
-    userColor ? t(c === userColor ? 'summary.me' : 'summary.opponent') : t(`summary.${c}`);
+    userColor
+      ? t(c === userColor ? 'gameSummary.me' : 'gameSummary.opponent')
+      : t(`gameSummary.${c}`);
 
   return (
     <div className={styles.backdrop} onClick={onClose}>
@@ -40,38 +42,36 @@ export function Summary({
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id="summary-title" className={styles.title}>
-          {t('summary.title')}
+          {t('gameSummary.title')}
         </h2>
-        <div className={styles.sides} role="group">
-          {[first, other(first)].map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={styles.side}
-              aria-pressed={c === side}
-              onClick={() => setSide(c)}
-            >
-              {name(c)}
-            </button>
-          ))}
-        </div>
-        <p className={styles.accuracy}>
-          <span className={styles.accuracyValue}>
-            {summary.accuracy === undefined ? '–' : summary.accuracy.toFixed(1)}
-          </span>
-          <span>{t('summary.accuracy')}</span>
-        </p>
-        <ul className={styles.grid} aria-label={name(side)}>
-          {SUMMARY_KINDS.map((kind) => (
-            <li key={kind} className={styles.cell} data-zero={summary.counts[kind] === 0}>
-              <GradeBadge kind={kind} />
-              <span className={styles.count}>{summary.counts[kind]}</span>
-              <span className={styles.name}>{t(BADGE_LABEL[kind])}</span>
-            </li>
-          ))}
-        </ul>
+        <table className={styles.board}>
+          <thead>
+            <tr>
+              <th scope="col">{name(me)}</th>
+              <td />
+              <th scope="col">{name(other(me))}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className={styles.accuracy}>
+              <td>{accuracyText(mine.accuracy)}</td>
+              <th scope="row">{t('gameSummary.accuracy')}</th>
+              <td>{accuracyText(theirs.accuracy)}</td>
+            </tr>
+            {keyRows(mine, theirs).map((row) => (
+              <tr key={row.kind}>
+                <td>{row.mine}</td>
+                <th scope="row">
+                  <GradeBadge kind={row.kind} />
+                  <span className={styles.kind}>{t(BADGE_LABEL[row.kind])}</span>
+                </th>
+                <td>{row.theirs}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
         <button type="button" className={styles.close} onClick={onClose}>
-          {t('summary.close')}
+          {t('gameSummary.close')}
         </button>
       </div>
     </div>

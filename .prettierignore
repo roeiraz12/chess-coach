@@ -5,3 +5,6 @@ public/engine
 package-lock.json
 LICENSE
 docs/experiments/engine-results
+src/data/openings.json
+data/chess-openings/*.tsv
+fixtures/lichess-golden.json

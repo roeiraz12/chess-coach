@@ -13,7 +13,7 @@ export const SOURCE_URL = 'https://github.com/roeiraz12/chess-coach';
  */
 const PARTS: {
   name: string;
-  role: 'engine' | 'rules' | 'board' | 'pieces' | 'storage' | 'ui';
+  role: 'engine' | 'rules' | 'board' | 'pieces' | 'openings' | 'storage' | 'ui';
   license: string;
   url: string;
 }[] = [
@@ -46,6 +46,12 @@ const PARTS: {
     role: 'pieces',
     license: 'GPL-2.0+',
     url: 'https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces',
+  },
+  {
+    name: 'chess-openings',
+    role: 'openings',
+    license: 'CC0',
+    url: 'https://github.com/lichess-org/chess-openings',
   },
   {
     name: 'Dexie',

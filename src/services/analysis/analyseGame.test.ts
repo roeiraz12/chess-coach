@@ -161,6 +161,17 @@ describe('grades (A3)', () => {
     expect(a.algorithmVersion).toBe(2);
   });
 
+  it('grades known opening moves as book and names the opening on the game', async () => {
+    const database = freshDb();
+    await database.games.add(game());
+    const a = await analyseGame({ game: game(), profile: 'fast', engine: fakeEngine(), database });
+    expect(a.moves.slice(0, 5).map((m) => m.classification)).toEqual(Array(5).fill('book'));
+    expect(a.moves[0]?.isBook).toBe(true);
+    const saved = await database.games.get('g1');
+    expect(saved?.openingName).toMatch(/Bishop's Opening/);
+    expect(saved?.bookExitPly).toBe(6);
+  });
+
   it('grades an old analysis again from its saved evals, without the engine', async () => {
     const { regradeOld } = await import('./regrade');
     const database = freshDb();

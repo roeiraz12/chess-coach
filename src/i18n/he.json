@@ -182,5 +182,6 @@
   "transfer.exported": "נשמרו {games} משחקים ו-{analyses} ניתוחים",
   "transfer.loaded": "נוספו {added} משחקים · {known} כבר היו · {analyses} ניתוחים",
   "transfer.error.not-transfer": "זה לא קובץ העברה של מאמן שחמט",
-  "transfer.error.newer-version": "הקובץ נוצר בגרסה חדשה יותר. עדכן את האפליקציה ונסה שוב"
+  "transfer.error.newer-version": "הקובץ נוצר בגרסה חדשה יותר. עדכן את האפליקציה ונסה שוב",
+  "about.role.openings": "שמות הפתיחות ומסעי הספר"
 }

@@ -19,6 +19,7 @@
     "e2e": "playwright test",
     "engine:copy": "node scripts/copy-engine.mjs",
     "engine:copy-full": "node scripts/copy-engine.mjs --full",
+    "openings:build": "node scripts/build-openings.ts",
     "postinstall": "node scripts/copy-engine.mjs"
   },
   "dependencies": {

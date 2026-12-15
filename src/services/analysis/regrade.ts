@@ -6,13 +6,16 @@ import { db as defaultDb, type ChessCoachDb } from '../../db/db';
 import { ALGORITHM_VERSION } from '../engine/config';
 import { parseGames } from '../pgn/parse';
 import { mainline } from '../pgn/tree';
-import { deriveAnalysis } from './analyseGame';
+import { findOpening, loadBook } from '../openings/openings';
+import { deriveAnalysis, saveOpening } from './analyseGame';
 
 /** Returns how many analyses were graded again. */
 export async function regradeOld(database: ChessCoachDb = defaultDb): Promise<number> {
   const old = await database.analyses
     .filter((a) => (a.algorithmVersion ?? 0) < ALGORITHM_VERSION)
     .toArray();
+  if (old.length === 0) return 0;
+  const book = await loadBook();
   let done = 0;
   for (const analysis of old) {
     const game = await database.games.get(analysis.gameId);
@@ -20,7 +23,9 @@ export async function regradeOld(database: ChessCoachDb = defaultDb): Promise<nu
     if (!game || !parsed?.ok) continue;
     const line = mainline(parsed.tree);
     if (analysis.positions.length > line.length) continue;
-    await database.analyses.put(deriveAnalysis(analysis, line, game.userColor));
+    const opening = findOpening(line, book);
+    await saveOpening(game, opening, database);
+    await database.analyses.put(deriveAnalysis(analysis, line, game.userColor, opening.bookPlies));
     done++;
   }
   return done;

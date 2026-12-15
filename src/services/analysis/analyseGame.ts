@@ -23,6 +23,7 @@ import { ALGORITHM_VERSION, CRITICAL_DROP_PCT, LEVEL_NODES, PASS2_MULTIPV } from
 import { AbortError, type EngineService, type Priority } from '../engine/engineService';
 import { positionOf } from '../game/position';
 import { gameAccuracy, gradeMove, moveAccuracy, forMover } from './grade';
+import { findOpening, loadBook, type OpeningInfo } from '../openings/openings';
 import { uuidV5 } from '../pgn/hash';
 import { parseGames } from '../pgn/parse';
 import { mainline, type TreeNode } from '../pgn/tree';
@@ -172,6 +173,22 @@ export function buildMoves(
 
 const zeroCounts = (): SideCounts => ({ blunders: 0, mistakes: 0, inaccuracies: 0, missedWins: 0 });
 
+/** The opening's name, ECO and where the game left the book, kept on the game (spec 13). */
+export async function saveOpening(game: Game, o: OpeningInfo, database: ChessCoachDb) {
+  if (
+    game.eco === o.eco &&
+    game.openingName === o.openingName &&
+    game.bookExitPly === o.bookExitPly
+  ) {
+    return;
+  }
+  await database.games.update(game.id, {
+    eco: o.eco,
+    openingName: o.openingName,
+    bookExitPly: o.bookExitPly,
+  });
+}
+
 /**
  * Everything computed from the saved evals, without the engine: grades, counts per side and
  * accuracy (A3). Run after every saved position, and again on old analyses when
@@ -248,7 +265,9 @@ export async function analyseGame(options: AnalyseGameOptions): Promise<GameAnal
     deletedAt: null,
   };
   if (analysis.status === 'complete') return analysis;
-  const bookPlies = new Set<number>(); // filled from the openings data in the next task
+  const opening = findOpening(line, await loadBook());
+  await saveOpening(game, opening, database);
+  const { bookPlies } = opening;
 
   const save = async (progress: Progress) => {
     analysis.lastAnalyzedPly = analysis.positions.length - 1;

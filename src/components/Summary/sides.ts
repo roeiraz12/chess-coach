@@ -53,3 +53,14 @@ export function keyRows(mine: SideSummary, theirs: SideSummary): SummaryRow[] {
   }
   return rows;
 }
+
+/**
+ * Every other grade either side played (owner's choice): under the key rows, seen by scrolling.
+ * A grade that is 0 for both sides is left out.
+ */
+export function otherRows(mine: SideSummary, theirs: SideSummary): SummaryRow[] {
+  const shown = new Set(keyRows(mine, theirs).map((r) => r.kind));
+  return KINDS.filter(
+    (kind) => !shown.has(kind) && mine.counts[kind] + theirs.counts[kind] > 0,
+  ).map((kind) => ({ kind, mine: mine.counts[kind], theirs: theirs.counts[kind] }));
+}

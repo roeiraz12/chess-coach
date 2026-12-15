@@ -121,6 +121,8 @@ describe('game screen', () => {
       },
     };
     await analyseGame({ game, profile: 'balanced', engine, database: db });
+    // A finished deeper level too: it must not hide that the chosen level (balanced) is done.
+    await analyseGame({ game, profile: 'deep', engine, database: db });
 
     render(
       <MemoryRouter initialEntries={['/game/scholar']}>
@@ -138,7 +140,8 @@ describe('game screen', () => {
       within(summary)
         .getAllByRole('columnheader')
         .map((h) => h.textContent),
-    ).toEqual(['אני', 'יריב']);
+    ).toEqual(['אני', 'יריב', 'כל הדירוגים']); // the last: every other grade, under the key ones
+    expect([...cells(/מסע ספר/)].map((c) => c.textContent)).toEqual(['2', '3']);
     expect(within(summary).queryByRole('rowheader', { name: /החמצת ניצחון/ })).toBeNull();
     expect(within(summary).getByRole('rowheader', { name: /הטוב ביותר/ })).toBeInTheDocument();
     await userEvent.click(within(summary).getByRole('button', { name: 'סגירה' }));

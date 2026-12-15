@@ -205,15 +205,18 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
       />
       {/* Under the moves (A2.3); only once the engine has said something. */}
       {anyEval && (
-        <EvalGraph
-          winPcts={winPcts}
-          ply={ply}
-          orientation={orientation}
-          onSelect={(p) => {
-            const target = line[p];
-            if (target) dispatch({ type: 'goto', id: target.id });
-          }}
-        />
+        <figure className={styles.graphBox}>
+          <figcaption className={styles.graphCaption}>{t('game.graphCaption')}</figcaption>
+          <EvalGraph
+            winPcts={winPcts}
+            ply={ply}
+            orientation={orientation}
+            onSelect={(p) => {
+              const target = line[p];
+              if (target) dispatch({ type: 'goto', id: target.id });
+            }}
+          />
+        </figure>
       )}
       {summaryOpen && (
         <Summary

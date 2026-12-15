@@ -73,7 +73,19 @@
   display: block;
 }
 
+.more th[scope='colgroup'] {
+  padding-block: var(--space-3) var(--space-1);
+  border-block-start: 2px solid var(--color-border);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+/* The card scrolls when the grades do not fit; "close" stays in reach at its bottom. */
 .close {
+  position: sticky;
+  inset-block-end: 0;
+  flex: none;
   min-block-size: var(--touch-target);
   border: 0;
   border-radius: var(--radius);

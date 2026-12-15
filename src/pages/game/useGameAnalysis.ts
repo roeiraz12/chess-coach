@@ -57,8 +57,12 @@ export function useGameAnalysis(game: Game, level: AnalysisProfile): GameAnalysi
   const job = useLiveQuery(() => db.jobs.get(jobId(game.id, level)), [game.id, level]);
 
   // The chosen level first, then the others: complete before partial, deeper before simpler.
+  // The chosen level's rank is below any other (others go from 10 down to -2), so it is always
+  // first: a finished deeper level must not hide that the chosen one is done too.
   const rank = (a: { profile: AnalysisProfile; status: string }) =>
-    a.profile === level ? -1 : (a.status === 'complete' ? 0 : 10) - LEVEL_ORDER.indexOf(a.profile);
+    a.profile === level
+      ? -100
+      : (a.status === 'complete' ? 0 : 10) - LEVEL_ORDER.indexOf(a.profile);
   const ordered = [...(analyses ?? [])].sort((a, b) => rank(a) - rank(b));
   const complete = ordered[0]?.profile === level && ordered[0].status === 'complete';
 

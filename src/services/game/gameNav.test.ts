@@ -114,6 +114,16 @@ describe('game navigation', () => {
     expect(deeper.free?.nodes.map((n) => n.san)).toEqual(['c5', 'Nf3', 'd6']);
   });
 
+  it('plays an engine line from an earlier move of the game ("what was better?")', () => {
+    const s = run(stateOf('variations.pgn'), { type: 'next' }, { type: 'next' }); // after 1... e5
+    const e4 = s.tree.nodes[s.cursor]!.parentId!;
+    const better = run(s, { type: 'line', ucis: ['c7c5', 'g1f3'], fromId: e4 });
+    expect(san(better)).toBe('c5');
+    expect(better.free).toMatchObject({ fromId: e4, engine: true });
+    expect(san(run(better, { type: 'backToMain' }))).toBe('e4'); // back to before the mistake
+    expect(run(s, { type: 'line', ucis: ['c7c5'], fromId: 'nope' })).toBe(s);
+  });
+
   it('plays an engine promotion to a knight and stops at an illegal move', () => {
     const promo = {
       ...stateOf('variations.pgn').tree.nodes.root!,

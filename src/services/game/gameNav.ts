@@ -22,8 +22,11 @@ export type NavAction =
   | { type: 'last' }
   | { type: 'goto'; id: string }
   | { type: 'move'; from: string; to: string }
-  /** An engine line from here: shown as the free variation, standing on its first move. */
-  | { type: 'line'; ucis: string[] }
+  /**
+   * An engine line: shown as the free variation, standing on its first move. It starts here,
+   * or at `fromId`, a move of the game ("what was better?" plays from before a mistake, A3).
+   */
+  | { type: 'line'; ucis: string[]; fromId?: string }
   | { type: 'backToMain' };
 
 export function initialNav(tree: GameTree, chess960: boolean): NavState {
@@ -85,7 +88,8 @@ export function navReducer(s: NavState, a: NavAction): NavState {
     case 'move':
       return playMove(s, a.from, a.to);
     case 'line':
-      return playEngineLine(s, a.ucis);
+      if (a.fromId && !s.tree.nodes[a.fromId]) return s;
+      return playEngineLine(a.fromId ? { ...s, cursor: a.fromId, free: null } : s, a.ucis);
   }
 }
 

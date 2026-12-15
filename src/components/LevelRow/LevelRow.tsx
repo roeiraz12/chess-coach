@@ -9,7 +9,7 @@ import styles from './LevelRow.module.css';
  * The analysis level row under the board (lesson 15):
  * ▼ simpler · level and eval (or progress) · deeper ▲. An arrow is off at the end of the scale.
  * The middle is a button: it stops a running analysis and resumes a stopped one. Once the game
- * is analysed, it opens the engine lines in the move list's place, and back (A2.3).
+ * is analysed it only shows the eval (engine lines live behind "what was better?", A3).
  */
 export function LevelRow({
   level,
@@ -18,7 +18,6 @@ export function LevelRow({
   run,
   onStop,
   onResume,
-  lines,
 }: {
   level: AnalysisProfile;
   onLevel: (level: AnalysisProfile) => void;
@@ -26,7 +25,6 @@ export function LevelRow({
   run: RunState;
   onStop: () => void;
   onResume: () => void;
-  lines?: { open: boolean; onToggle: () => void };
 }) {
   const i = LEVEL_ORDER.indexOf(level);
   const simpler = LEVEL_ORDER[i - 1];
@@ -48,15 +46,6 @@ export function LevelRow({
     action = onResume;
   } else if (run.kind === 'unsupported') {
     status = t('analysis.unsupported');
-  } else if (lines) {
-    status = (
-      <>
-        {evalLabel && <ChessToken>{evalLabel}</ChessToken>}
-        {evalLabel && ' · '}
-        {lines.open ? `${t('analysis.hideLines')} ▴` : `${t('analysis.lines')} ▾`}
-      </>
-    );
-    action = lines.onToggle;
   } else {
     status = evalLabel ? <ChessToken>{evalLabel}</ChessToken> : '';
   }
@@ -72,13 +61,7 @@ export function LevelRow({
         <span aria-hidden="true">▼</span>
         <span className={styles.label}>{t('analysis.simpler')}</span>
       </button>
-      <button
-        type="button"
-        className={styles.middle}
-        disabled={!action}
-        onClick={action}
-        aria-expanded={run.kind === 'done' && lines ? lines.open : undefined}
-      >
+      <button type="button" className={styles.middle} disabled={!action} onClick={action}>
         <span className={styles.level}>
           {t(`level.${level}` as StringKey)}
           {run.kind === 'running' && evalLabel && (

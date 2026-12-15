@@ -40,9 +40,8 @@ describe('LevelRow', () => {
     expect(onStop).toHaveBeenCalled();
   });
 
-  it('opens and closes the engine lines once the game is analysed', async () => {
-    const onToggle = vi.fn();
-    const { rerender } = render(
+  it('shows only the eval once the game is analysed', () => {
+    render(
       <LevelRow
         level="balanced"
         onLevel={noop}
@@ -50,24 +49,10 @@ describe('LevelRow', () => {
         run={{ kind: 'done' }}
         onStop={noop}
         onResume={noop}
-        lines={{ open: false, onToggle }}
       />,
     );
-    const middle = screen.getByRole('button', { name: /קווים/ });
-    expect(middle).toHaveAttribute('aria-expanded', 'false');
-    await userEvent.click(middle);
-    expect(onToggle).toHaveBeenCalled();
-    rerender(
-      <LevelRow
-        level="balanced"
-        onLevel={noop}
-        evalLabel="+0.3"
-        run={{ kind: 'done' }}
-        onStop={noop}
-        onResume={noop}
-        lines={{ open: true, onToggle }}
-      />,
-    );
-    expect(screen.getByRole('button', { name: /מסעים/ })).toHaveAttribute('aria-expanded', 'true');
+    const middle = screen.getByRole('button', { name: /רגיל/ });
+    expect(middle).toHaveTextContent('+0.3');
+    expect(middle).toBeDisabled();
   });
 });

@@ -23,7 +23,7 @@ async function shownDone(page: Page): Promise<number> {
   return Number(/מנתח (\d+)\//.exec(text ?? '')![1]);
 }
 
-test('analyses a game with the real engine, resumes after a reload, then shows graph and lines', async ({
+test('analyses a game with the real engine, resumes after a reload, then shows graph and grade badges', async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -46,16 +46,10 @@ test('analyses a game with the real engine, resumes after a reload, then shows g
   await expect(page.getByText(/מנתח \d+\/\d+/)).toBeVisible({ timeout: 60_000 });
   expect(await shownDone(page)).toBeGreaterThanOrEqual(before);
 
-  // Done: the eval graph is under the moves and the middle of the level row opens the lines.
-  const lines = page.getByRole('button', { name: /קווים/ });
-  await expect(lines).toBeVisible({ timeout: 120_000 });
+  // Done: every move has its grade badge, and the eval graph is under the moves.
+  await expect(page.getByText(/מנתח \d+\/\d+/)).toBeHidden({ timeout: 120_000 });
   await expect(page.getByRole('img', { name: 'גרף הערכה' })).toBeVisible();
+  await expect(page.locator('[data-grade]').first()).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: /הבא/ }).click();
-  await lines.click();
-  const first = page.getByRole('list', { name: 'קווים' }).getByRole('button').first();
-  await expect(first).toBeVisible();
-  await first.click();
-  await expect(page.getByText('קו המנוע')).toBeVisible();
-  await page.getByRole('button', { name: 'חזרה לקו הראשי' }).click();
-  await expect(page.getByText('קו המנוע')).toBeHidden();
+  await expect(page.locator('.cg-custom-svgs circle').first()).toBeAttached(); // badge on the board
 });

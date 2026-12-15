@@ -11,8 +11,7 @@ import { NavRow, type NavCommand } from '../../components/NavRow/NavRow';
 import { EvalBar } from '../../components/EvalBar/EvalBar';
 import { LevelRow } from '../../components/LevelRow/LevelRow';
 import { EvalGraph } from '../../components/EvalGraph/EvalGraph';
-import { PvLines } from '../../components/PvLines/PvLines';
-import { linesOf } from '../../services/analysis/lines';
+import { isMistakeOrWorse } from '../../services/analysis/grade';
 import { evalText } from '../../services/analysis/format';
 import {
   currentNode,
@@ -33,6 +32,9 @@ import { useGameAnalysis } from './useGameAnalysis';
 import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
 import styles from './GamePage.module.css';
+
+/** How much of the engine's line "what was better?" shows: 3 moves a side (A3). */
+const BETTER_PLIES = 6;
 
 /** The game screen (spec 6.1): board, navigation and the engine analysis. */
 export function GamePage() {
@@ -92,8 +94,6 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   const [chosenLevel, setLevel] = useState<AnalysisProfile | null>(null);
   const level = chosenLevel ?? profile?.settings.analysisProfile ?? 'balanced';
   const analysis = useGameAnalysis(game, level);
-  // Engine lines are hidden until asked for (A2.3); they take the move list's place.
-  const [linesOpen, setLinesOpen] = useState(false);
   // Plies of the main line by node id: the analysis covers the main line only.
   const line = mainline(tree);
   const mainPly = new Map(line.map((n, i) => [n.id, i]));
@@ -118,6 +118,15 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   const bestMove = here?.bestUci ?? undefined;
   const gradeAt = (p: number | undefined) =>
     p === undefined || p === 0 ? undefined : badgeOf(analysis.moveAt(p));
+  // "What was better?" (A3): only on the user's own mistakes, from the position before them.
+  // Whose move it was comes from the game now, not from the saved analysis: the user's color
+  // can be set after the game was analysed.
+  const played = ply ? analysis.moveAt(ply) : undefined;
+  const mine = ply !== undefined && ply > 0 && game.userColor === turnOf(line[ply - 1]!.fen);
+  const better =
+    mine && played?.classification && isMistakeOrWorse(played.classification)
+      ? played.bestLineUci.slice(0, BETTER_PLIES)
+      : [];
 
   function onCommand(cmd: NavCommand) {
     if (cmd === 'flip') setOrientation((o) => (o === 'white' ? 'black' : 'white'));
@@ -151,7 +160,6 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
         run={analysis.run}
         onStop={analysis.stop}
         onResume={analysis.resume}
-        lines={{ open: linesOpen, onToggle: () => setLinesOpen((o) => !o) }}
       />
       <NavRow
         onCommand={onCommand}
@@ -162,6 +170,16 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           last: !next,
         }}
       />
+      {/* One slot under the buttons: "what was better?", or the way back from a variation. */}
+      {better.length > 0 && !nav.free && (
+        <button
+          type="button"
+          className={controls.secondary}
+          onClick={() => dispatch({ type: 'line', ucis: better, fromId: node.parentId! })}
+        >
+          {t('game.better')}
+        </button>
+      )}
       {nav.free && (
         <button
           type="button"
@@ -171,27 +189,14 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           {t('game.backToMain')}
         </button>
       )}
-      {linesOpen ? (
-        <PvLines
-          lines={linesOf(here)}
-          from={node}
-          chess960={chess960}
-          notation={notation}
-          onPlay={(ucis) => {
-            dispatch({ type: 'line', ucis });
-            setLinesOpen(false); // back to the moves, where the line now is
-          }}
-        />
-      ) : (
-        <MoveList
-          tree={tree}
-          free={nav.free}
-          cursor={nav.cursor}
-          notation={notation}
-          onSelect={(id) => dispatch({ type: 'goto', id })}
-          badgeOf={(id) => gradeAt(mainPly.get(id))}
-        />
-      )}
+      <MoveList
+        tree={tree}
+        free={nav.free}
+        cursor={nav.cursor}
+        notation={notation}
+        onSelect={(id) => dispatch({ type: 'goto', id })}
+        badgeOf={(id) => gradeAt(mainPly.get(id))}
+      />
       {/* Under the moves (A2.3); only once the engine has said something. */}
       {anyEval && (
         <EvalGraph

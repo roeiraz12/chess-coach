@@ -8,6 +8,7 @@ import { ChessToken } from '../../components/ChessToken';
 import { MoveList } from '../../components/MoveList/MoveList';
 import { badgeOf } from '../../components/GradeBadge/badges';
 import { Summary } from '../../components/Summary/Summary';
+import { BetterCard, type BetterMove } from '../../components/BetterCard/BetterCard';
 import { NavRow, type NavCommand } from '../../components/NavRow/NavRow';
 import { EvalBar } from '../../components/EvalBar/EvalBar';
 import { LevelRow } from '../../components/LevelRow/LevelRow';
@@ -21,10 +22,10 @@ import {
   nextNode,
   pathToCursor,
 } from '../../services/game/gameNav';
-import { destsOf, isCheck, turnOf } from '../../services/game/position';
+import { destsOf, isCheck, playLine, turnOf } from '../../services/game/position';
 import { rememberLastGame } from '../../services/game/lastGame';
 import { outcomeOf } from '../../services/library/library';
-import { clockText } from '../../services/pgn/notation';
+import { clockText, displaySan } from '../../services/pgn/notation';
 import { parseGames } from '../../services/pgn/parse';
 import { mainline, type GameTree, type TreeNode } from '../../services/pgn/tree';
 import { t, type StringKey } from '../../i18n/t';
@@ -126,12 +127,51 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   // "What was better?" (A3): only on the user's own mistakes, from the position before them.
   // Whose move it was comes from the game now, not from the saved analysis: the user's color
   // can be set after the game was analysed.
-  const played = ply ? analysis.moveAt(ply) : undefined;
-  const mine = ply !== undefined && ply > 0 && game.userColor === turnOf(line[ply - 1]!.fen);
-  const better =
-    mine && played?.classification && isMistakeOrWorse(played.classification)
-      ? played.bestLineUci.slice(0, BETTER_PLIES)
-      : [];
+  const mistakeAt = (p: number | undefined): (BetterMove & { ucis: string[] }) | undefined => {
+    if (p === undefined || p === 0) return undefined;
+    const move = analysis.moveAt(p);
+    const before = line[p - 1]!;
+    const kind = badgeOf(move);
+    if (!move?.classification || !isMistakeOrWorse(move.classification) || !kind) return undefined;
+    if (game.userColor !== turnOf(before.fen)) return undefined;
+    const ucis = move.bestLineUci.slice(0, BETTER_PLIES);
+    const best = playLine(before, ucis.slice(0, 1), chess960, 'best')[0];
+    if (!best) return undefined;
+    return {
+      grade: kind,
+      played: displaySan(line[p]!.san, notation),
+      playedEval: evalText(move.evalAfter),
+      best: displaySan(best.san, notation),
+      bestEval: evalText(move.evalBefore),
+      ucis,
+    };
+  };
+  // Showing the better line: from the position before the mistake, `shown` engine moves so far.
+  const [betterLine, setBetterLine] = useState<{ mistakeId: string; shown: number } | null>(null);
+  const betterFrom = betterLine ? line[mainPly.get(betterLine.mistakeId)! - 1] : undefined;
+  const showing =
+    betterLine && betterFrom
+      ? (nav.cursor === betterFrom.id && !nav.free) ||
+        (nav.free?.engine === true && nav.free.fromId === betterFrom.id && inFree)
+      : false;
+  const shownMistake = showing ? mistakeAt(mainPly.get(betterLine!.mistakeId)) : undefined;
+  const offered = !nav.free ? mistakeAt(ply) : undefined;
+
+  function showBetter(mistakeId: string, shown: number, ucis: string[]) {
+    const fromId = line[mainPly.get(mistakeId)! - 1]!.id;
+    setBetterLine({ mistakeId, shown });
+    if (shown === 0) dispatch({ type: 'goto', id: fromId });
+    else {
+      dispatch({ type: 'line', ucis: ucis.slice(0, shown), fromId });
+      dispatch({ type: 'last' });
+    }
+  }
+
+  function backFromBetter(mistakeId: string) {
+    setBetterLine(null);
+    dispatch({ type: 'backToMain' });
+    dispatch({ type: 'goto', id: mistakeId });
+  }
 
   function onCommand(cmd: NavCommand) {
     if (cmd === 'flip') setOrientation((o) => (o === 'white' ? 'black' : 'white'));
@@ -177,23 +217,27 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
         }}
       />
       {/* One slot under the buttons: "what was better?", or the way back from a variation. */}
-      {better.length > 0 && !nav.free && (
-        <button
-          type="button"
-          className={controls.secondary}
-          onClick={() => dispatch({ type: 'line', ucis: better, fromId: node.parentId! })}
-        >
-          {t('game.better')}
-        </button>
-      )}
-      {nav.free && (
-        <button
-          type="button"
-          className={controls.secondary}
-          onClick={() => dispatch({ type: 'backToMain' })}
-        >
-          {t('game.backToMain')}
-        </button>
+      {shownMistake && betterLine ? (
+        <BetterCard
+          {...shownMistake}
+          mode="show"
+          shown={betterLine.shown}
+          total={shownMistake.ucis.length}
+          onNext={() => showBetter(betterLine.mistakeId, betterLine.shown + 1, shownMistake.ucis)}
+          onBack={() => backFromBetter(betterLine.mistakeId)}
+        />
+      ) : offered ? (
+        <BetterCard {...offered} mode="offer" onShow={() => showBetter(nav.cursor, 0, [])} />
+      ) : (
+        nav.free && (
+          <button
+            type="button"
+            className={controls.secondary}
+            onClick={() => dispatch({ type: 'backToMain' })}
+          >
+            {t('game.backToMain')}
+          </button>
+        )
       )}
       <MoveList
         tree={tree}

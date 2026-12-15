@@ -12,6 +12,7 @@
   inline-size: min(100%, 380px);
   max-block-size: 100%;
   overflow-y: auto;
+  overscroll-behavior: contain; /* the end of the card's scroll does not pass to the page */
   display: flex;
   flex-direction: column;
   gap: var(--space-4);

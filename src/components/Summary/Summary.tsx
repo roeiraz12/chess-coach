@@ -3,6 +3,7 @@ import { t } from '../../i18n/t';
 import { GradeBadge } from '../GradeBadge/GradeBadge';
 import { BADGE_LABEL } from '../GradeBadge/badges';
 import { keyRows, otherRows, sideSummary, type SummaryRow } from './sides';
+import { useLockPageScroll } from '../useLockPageScroll';
 import styles from './Summary.module.css';
 
 const other = (c: Color): Color => (c === 'white' ? 'black' : 'white');
@@ -25,6 +26,7 @@ export function Summary({
   startColor: Color;
   onClose: () => void;
 }) {
+  useLockPageScroll();
   const me = userColor ?? 'white';
   const mine = sideSummary(analysis, me, startColor);
   const theirs = sideSummary(analysis, other(me), startColor);

@@ -73,6 +73,14 @@ describe('move grades', () => {
     expect(grade(50, 40).drop).toBe(10);
   });
 
+  it("never grades the engine's own move as a mistake, even when the evals disagree", () => {
+    // Seen at the fast level: +11.8 before, +3.2 after the engine's move (separate searches).
+    const g = grade(99, 85, { played: 'e2e4' });
+    expect(g.classification).toBe('best');
+    expect(g.drop).toBe(14); // the drop is still reported, and still costs accuracy
+    expect(grade(99, 50, { played: 'e2e4' }).classification).toBe('best'); // not a missed win
+  });
+
   it('works from Black’s side too', () => {
     const g = gradeMove({
       mover: 'black',

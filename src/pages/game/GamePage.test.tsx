@@ -151,15 +151,29 @@ describe('game screen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'סגירה' }));
 
     const nf6 = await screen.findByRole('button', { name: /f6.*טעות חמורה/ });
-    expect(screen.queryByRole('button', { name: 'מה עדיף?' })).toBeNull();
+    const card = () => screen.queryByRole('region', { name: 'מה עדיף?' });
+    expect(card()).toBeNull(); // not on the start position
     await userEvent.click(nf6);
-    await userEvent.click(screen.getByRole('button', { name: 'מה עדיף?' }));
-    expect(screen.getByText('קו המנוע')).toBeInTheDocument();
+    // On the mistake: what it was, and an offer. Nothing is played yet.
+    expect(card()).toHaveTextContent(/טעות חמורה · שיחקת.*f6/);
+    await userEvent.click(screen.getByRole('button', { name: 'הראה מסע טוב יותר' }));
+    // Back before the mistake: the better move and the played one, still nothing played.
+    expect(current()).toMatch(/h5/);
+    expect(card()).toHaveTextContent(/עדיף:.*g6/);
+    expect(screen.queryByText('קו המנוע')).toBeNull();
+    // One engine move per tap.
+    await userEvent.click(screen.getByRole('button', { name: /המסע הבא.*1\/3/ }));
     expect(current()).toMatch(/g6/);
-    await userEvent.click(screen.getByRole('button', { name: 'חזרה לקו הראשי' }));
-    expect(current()).toMatch(/h5/); // the position before the mistake
-    // White's mate is the opponent's move: no button there.
+    expect(screen.getByText('קו המנוע')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /המסע הבא.*2\/3/ }));
+    expect(current()).toMatch(/f3/);
+    await userEvent.click(screen.getByRole('button', { name: /המסע הבא.*3\/3/ }));
+    expect(screen.getByRole('button', { name: 'סוף הקו' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'חזרה למשחק' }));
+    expect(current()).toMatch(/f6/); // back on the mistake, the line gone
+    expect(screen.queryByText('קו המנוע')).toBeNull();
+    // White's mate is the opponent's move: no card there.
     await userEvent.keyboard('{End}');
-    expect(screen.queryByRole('button', { name: 'מה עדיף?' })).toBeNull();
+    expect(card()).toBeNull();
   });
 });

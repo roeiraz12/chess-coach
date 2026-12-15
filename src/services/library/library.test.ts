@@ -3,6 +3,7 @@ import {
   activeFilterCount,
   filterGames,
   NO_LIBRARY_FILTERS,
+  type LibrarySort,
   opponentOf,
   outcomeOf,
   pgnFileName,
@@ -58,6 +59,21 @@ describe('library', () => {
 
   it('sorts newest first, undated last', () => {
     expect(filterGames(games, NO_LIBRARY_FILTERS).map((g) => g.id)).toEqual(['c', 'a', 'b', 'd']);
+  });
+
+  it("sorts by the user's accuracy, high or low first; games without one last", () => {
+    const scored = [
+      { ...games[0]!, accuracy: { white: 70, black: 90 } }, // user is White: 70
+      { ...games[1]!, accuracy: { white: 95, black: 85 } }, // user is Black: 85
+      games[2]!, // not analysed
+      { ...games[3]!, accuracy: { white: 99, black: 99 } }, // color unknown: no user accuracy
+    ];
+    const ids = (sort: LibrarySort) =>
+      filterGames(scored, { ...NO_LIBRARY_FILTERS, sort }).map((g) => g.id);
+    expect(ids('accuracy-down')).toEqual(['b', 'a', 'c', 'd']);
+    expect(ids('accuracy-up')).toEqual(['a', 'b', 'c', 'd']);
+    expect(ids('date')).toEqual(['c', 'a', 'b', 'd']);
+    expect(activeFilterCount({ ...NO_LIBRARY_FILTERS, sort: 'accuracy-up' })).toBe(1);
   });
 
   it('filters by opponent, color, outcome, speed and month', () => {

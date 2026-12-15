@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, liveGames } from '../../db/db';
 import { analysedGameIds, queueStore } from '../../services/analysis/queue';
 import { ChessToken } from '../../components/ChessToken';
+import { useLockPageScroll } from '../../components/useLockPageScroll';
 import { exportPgn } from '../../services/library/exportPgn';
 import { monthLabel } from '../../services/library/months';
 import {
@@ -186,6 +187,7 @@ function FilterSheet({
   onChange: (f: LibraryFilters) => void;
   onClose: () => void;
 }) {
+  useLockPageScroll();
   const set = (change: Partial<LibraryFilters>) => onChange({ ...f, ...change });
   const speeds = SPEEDS.filter((sp) => games.some((g) => g.speed === sp));
   const months = [...new Set(games.flatMap((g) => (g.date ? [g.date.slice(0, 7)] : [])))]
@@ -203,6 +205,16 @@ function FilterSheet({
         onClick={(e) => e.stopPropagation()}
       >
         <div className={styles.sheetBody}>
+          <Chips
+            label="library.sort"
+            options={[
+              { value: 'date', label: 'library.sort.date' },
+              { value: 'accuracy-down', label: 'library.sort.accuracyDown' },
+              { value: 'accuracy-up', label: 'library.sort.accuracyUp' },
+            ]}
+            isOn={(v) => f.sort === v}
+            onPick={(sort) => set({ sort })}
+          />
           <Chips
             label="library.color"
             options={[

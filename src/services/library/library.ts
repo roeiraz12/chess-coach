@@ -2,6 +2,8 @@ import type { Color, Game, Speed } from '../../model/types';
 import { monthRange, type Month } from './months';
 
 export type Outcome = 'win' | 'loss' | 'draw';
+/** Newest first, or by the user's accuracy in the game, high to low or low to high (A3). */
+export type LibrarySort = 'date' | 'accuracy-down' | 'accuracy-up';
 
 export interface LibraryFilters {
   query: string; // opponent name, part of it, case ignored
@@ -10,6 +12,7 @@ export interface LibraryFilters {
   speeds: Speed[]; // empty = all
   from: Month | ''; // '' = no limit
   to: Month | '';
+  sort: LibrarySort;
 }
 
 export const NO_LIBRARY_FILTERS: LibraryFilters = {
@@ -19,6 +22,7 @@ export const NO_LIBRARY_FILTERS: LibraryFilters = {
   speeds: [],
   from: '',
   to: '',
+  sort: 'date',
 };
 
 // The filters stay while the user opens a game and comes back (not across reloads).
@@ -48,11 +52,20 @@ export function activeFilterCount(f: LibraryFilters): number {
     Number(f.color !== 'all') +
     Number(f.outcome !== 'all') +
     Number(f.speeds.length > 0) +
-    Number(f.from !== '' || f.to !== '')
+    Number(f.from !== '' || f.to !== '') +
+    Number(f.sort !== 'date')
   );
 }
 
-/** Filters, then sorts newest first (games without a date last). */
+/** The user's accuracy in the game; undefined before analysis or when their color is unknown. */
+export function userAccuracy(game: Pick<Game, 'accuracy' | 'userColor'>): number | undefined {
+  return game.userColor ? game.accuracy?.[game.userColor] : undefined;
+}
+
+/**
+ * Filters, then sorts: newest first (games without a date last), or by the user's accuracy,
+ * with games that have none (not analysed yet) at the end, newest first among themselves.
+ */
 export function filterGames(games: Game[], f: LibraryFilters): Game[] {
   const q = f.query.trim().toLowerCase();
   // Each end on its own: monthRange(from, to) lists the months.
@@ -78,6 +91,14 @@ export function filterGames(games: Game[], f: LibraryFilters): Game[] {
       return true;
     })
     .sort((a, b) => {
+      if (f.sort !== 'date') {
+        const [x, y] = [userAccuracy(a), userAccuracy(b)];
+        if (x !== y) {
+          if (x === undefined) return 1;
+          if (y === undefined) return -1;
+          return f.sort === 'accuracy-down' ? y - x : x - y;
+        }
+      }
       if (a.date !== b.date) return (b.date ?? '').localeCompare(a.date ?? '');
       return b.createdAt.localeCompare(a.createdAt);
     });

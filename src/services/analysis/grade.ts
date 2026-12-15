@@ -122,13 +122,16 @@ export function gradeMove(input: GradeInput): Grade {
   const grade = (classification: Classification): Grade => ({ classification, isOnlyMove, drop });
 
   if (input.isBook) return grade('book');
+  // The engine's own move is never a mistake. Evals come from separate searches, so a drop can
+  // show even then (seen: +11.8 before, +3.2 after the engine's move, at the fast level).
+  if (input.playedUci === input.before.bestUci) return grade('best');
   if (before >= GRADE.winning && after <= GRADE.winningAfter && drop >= GRADE.mistake) {
     return grade('missed-win');
   }
   if (drop >= GRADE.blunder) return grade('blunder');
   if (drop >= GRADE.mistake) return grade('mistake');
   if (drop >= GRADE.inaccuracy) return grade('inaccuracy');
-  if (input.playedUci === input.before.bestUci || drop < GRADE.best) return grade('best');
+  if (drop < GRADE.best) return grade('best');
   if (drop < GRADE.excellent) return grade('excellent');
   return grade('good');
 }

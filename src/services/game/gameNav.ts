@@ -1,5 +1,5 @@
 import type { GameTree, TreeNode } from '../pgn/tree';
-import { playUserMove } from './position';
+import { playLine, playUserMove } from './position';
 
 /**
  * Where the user is in a game, and their own variation (lesson 10).
@@ -11,7 +11,8 @@ export interface NavState {
   tree: GameTree;
   chess960: boolean;
   cursor: string;
-  free: { fromId: string; nodes: TreeNode[] } | null;
+  /** `engine`: the line came from the engine's lines, not from the user's moves. */
+  free: { fromId: string; nodes: TreeNode[]; engine?: boolean } | null;
 }
 
 export type NavAction =
@@ -21,6 +22,8 @@ export type NavAction =
   | { type: 'last' }
   | { type: 'goto'; id: string }
   | { type: 'move'; from: string; to: string }
+  /** An engine line from here: shown as the free variation, standing on its first move. */
+  | { type: 'line'; ucis: string[] }
   | { type: 'backToMain' };
 
 export function initialNav(tree: GameTree, chess960: boolean): NavState {
@@ -81,7 +84,21 @@ export function navReducer(s: NavState, a: NavAction): NavState {
       return s.free ? { ...s, cursor: s.free.fromId, free: null } : s;
     case 'move':
       return playMove(s, a.from, a.to);
+    case 'line':
+      return playEngineLine(s, a.ucis);
   }
+}
+
+function playEngineLine(s: NavState, ucis: string[]): NavState {
+  const here = currentNode(s);
+  const nodes = playLine(here, ucis, s.chess960, 'free');
+  if (nodes.length === 0) return s;
+  const i = freeIndex(s);
+  const free =
+    i >= 0
+      ? { ...s.free!, nodes: [...s.free!.nodes.slice(0, i + 1), ...nodes], engine: true }
+      : { fromId: here.id, nodes, engine: true };
+  return { ...s, cursor: nodes[0]!.id, free };
 }
 
 function playMove(s: NavState, from: string, to: string): NavState {
@@ -94,7 +111,9 @@ function playMove(s: NavState, from: string, to: string): NavState {
     // Inside the free variation: the same move goes forward, another one replaces the rest.
     const nodes = s.free!.nodes;
     if (nodes[i + 1]?.uci === node.uci) return { ...s, cursor: nodes[i + 1]!.id };
-    return { ...s, cursor: node.id, free: { ...s.free!, nodes: [...nodes.slice(0, i + 1), node] } };
+    // A move of the user's own makes the line theirs.
+    const mine = { ...s.free!, nodes: [...nodes.slice(0, i + 1), node], engine: false };
+    return { ...s, cursor: node.id, free: mine };
   }
 
   // In the game: a move that is in the PGN (main line or variation) just goes there.

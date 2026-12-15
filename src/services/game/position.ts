@@ -43,6 +43,7 @@ export function playUserMove(
 ): TreeNode | null {
   const pos = positionOf(parent.fen);
   if (!pos) return null;
+  // `to` may carry a promotion letter, as the engine writes it ("e8n").
   let move = parseUci(from + to);
   if (move && !pos.isLegal(normalizeMove(pos, move))) move = parseUci(from + to + 'q');
   if (!move || !('from' in move)) return null;
@@ -63,4 +64,31 @@ export function playUserMove(
     nags: [],
     children: [],
   };
+}
+
+/**
+ * An engine line (UCI moves) from `parent`, as tree nodes one after another.
+ * Stops at the first move that is not legal there (it should not happen with engine output).
+ */
+export function playLine(
+  parent: TreeNode,
+  ucis: string[],
+  chess960: boolean,
+  idPrefix: string,
+): TreeNode[] {
+  const nodes: TreeNode[] = [];
+  let at = parent;
+  for (const uci of ucis) {
+    const node = playUserMove(
+      at,
+      uci.slice(0, 2),
+      uci.slice(2),
+      chess960,
+      `${idPrefix}-${at.ply + 1}`,
+    );
+    if (!node) break;
+    nodes.push(node);
+    at = node;
+  }
+  return nodes;
 }

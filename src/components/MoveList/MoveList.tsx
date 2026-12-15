@@ -11,7 +11,7 @@ const PDI = '⁩';
 interface Props {
   tree: GameTree;
   /** The user's own variation, shown on its own after the game. */
-  free: { fromId: string; nodes: TreeNode[] } | null;
+  free: { fromId: string; nodes: TreeNode[]; engine?: boolean } | null;
   cursor: string;
   notation: MoveNotation;
   onSelect: (id: string) => void;
@@ -162,7 +162,9 @@ export function MoveList({ tree, free, cursor, notation, onSelect }: Props) {
       {mainTable()}
       {free && (
         <div className={`${styles.free} ${styles.wide}`}>
-          <span className={styles.freeTitle}>{t('game.yourVariation')}</span>
+          <span className={styles.freeTitle}>
+            {t(free.engine ? 'game.engineLine' : 'game.yourVariation')}
+          </span>
           {free.nodes.map((n, i) => move(n, i === 0))}
         </div>
       )}

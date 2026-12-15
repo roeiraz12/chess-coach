@@ -39,4 +39,35 @@ describe('LevelRow', () => {
     await userEvent.click(screen.getByText('מנתח 23/80 · עצור'));
     expect(onStop).toHaveBeenCalled();
   });
+
+  it('opens and closes the engine lines once the game is analysed', async () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(
+      <LevelRow
+        level="balanced"
+        onLevel={noop}
+        evalLabel="+0.3"
+        run={{ kind: 'done' }}
+        onStop={noop}
+        onResume={noop}
+        lines={{ open: false, onToggle }}
+      />,
+    );
+    const middle = screen.getByRole('button', { name: /קווים/ });
+    expect(middle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(middle);
+    expect(onToggle).toHaveBeenCalled();
+    rerender(
+      <LevelRow
+        level="balanced"
+        onLevel={noop}
+        evalLabel="+0.3"
+        run={{ kind: 'done' }}
+        onStop={noop}
+        onResume={noop}
+        lines={{ open: true, onToggle }}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /מסעים/ })).toHaveAttribute('aria-expanded', 'true');
+  });
 });

@@ -154,5 +154,9 @@
   "settings.deleteAll": "מחק את כל הנתונים",
   "settings.deleteAllQuestion": "כל המשחקים, הניתוחים וההגדרות יימחקו מהמכשיר הזה. אי אפשר לבטל. למחוק?",
   "settings.deleteAllYes": "כן, מחק הכל",
-  "analysis.graph": "גרף הערכה"
+  "analysis.graph": "גרף הערכה",
+  "analysis.lines": "קווים",
+  "analysis.noLines": "אין קווים לעמדה הזו",
+  "analysis.hideLines": "מסעים",
+  "game.engineLine": "קו המנוע"
 }

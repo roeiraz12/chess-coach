@@ -9,7 +9,7 @@ import {
   type NavAction,
   type NavState,
 } from './gameNav';
-import { destsOf, isCheck, playUserMove } from './position';
+import { destsOf, isCheck, playLine, playUserMove } from './position';
 
 const fixtures = import.meta.glob<string>('../../../fixtures/games/*.pgn', {
   query: '?raw',
@@ -97,6 +97,31 @@ describe('game navigation', () => {
       san: 'a8=Q',
       uci: 'a7a8q',
     });
+  });
+
+  it('plays an engine line as the free variation, from its first move', () => {
+    const s = run(stateOf('variations.pgn'), { type: 'next' }); // after 1. e4
+    const line = run(s, { type: 'line', ucis: ['c7c5', 'g1f3', 'b8c6'] });
+    expect(san(line)).toBe('c5');
+    expect(line.free?.nodes.map((n) => n.san)).toEqual(['c5', 'Nf3', 'Nc6']);
+    expect(line.free?.engine).toBe(true);
+    expect(run(line, { type: 'move', from: 'g1', to: 'f3' }).free?.engine).toBe(true); // its own next move
+    expect(run(line, { type: 'move', from: 'b1', to: 'c3' }).free?.engine).toBe(false);
+    expect(san(run(line, { type: 'last' }))).toBe('Nc6');
+    expect(run(line, { type: 'backToMain' }).free).toBeNull();
+    // From inside a variation: the line replaces what came after.
+    const deeper = run(line, { type: 'next' }, { type: 'line', ucis: ['d7d6'] });
+    expect(deeper.free?.nodes.map((n) => n.san)).toEqual(['c5', 'Nf3', 'd6']);
+  });
+
+  it('plays an engine promotion to a knight and stops at an illegal move', () => {
+    const promo = {
+      ...stateOf('variations.pgn').tree.nodes.root!,
+      children: [],
+      fen: '8/P6k/8/8/8/8/8/K7 w - - 0 1',
+    };
+    const nodes = playLine(promo, ['a7a8n', 'h7g6', 'a1a1'], false, 'pv');
+    expect(nodes.map((n) => n.san)).toEqual(['a8=N', 'Kg6']);
   });
 
   it('gives dests and check for the board', () => {

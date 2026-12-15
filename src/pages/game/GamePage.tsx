@@ -10,6 +10,8 @@ import { NavRow, type NavCommand } from '../../components/NavRow/NavRow';
 import { EvalBar } from '../../components/EvalBar/EvalBar';
 import { LevelRow } from '../../components/LevelRow/LevelRow';
 import { EvalGraph } from '../../components/EvalGraph/EvalGraph';
+import { PvLines } from '../../components/PvLines/PvLines';
+import { linesOf } from '../../services/analysis/lines';
 import { evalText } from '../../services/analysis/format';
 import {
   currentNode,
@@ -89,6 +91,8 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   const [chosenLevel, setLevel] = useState<AnalysisProfile | null>(null);
   const level = chosenLevel ?? profile?.settings.analysisProfile ?? 'balanced';
   const analysis = useGameAnalysis(game, level);
+  // Engine lines are hidden until asked for (A2.3); they take the move list's place.
+  const [linesOpen, setLinesOpen] = useState(false);
   // Plies of the main line by node id: the analysis covers the main line only.
   const line = mainline(tree);
   const mainPly = new Map(line.map((n, i) => [n.id, i]));
@@ -143,6 +147,7 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
         run={analysis.run}
         onStop={analysis.stop}
         onResume={analysis.resume}
+        lines={{ open: linesOpen, onToggle: () => setLinesOpen((o) => !o) }}
       />
       <NavRow
         onCommand={onCommand}
@@ -162,13 +167,26 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           {t('game.backToMain')}
         </button>
       )}
-      <MoveList
-        tree={tree}
-        free={nav.free}
-        cursor={nav.cursor}
-        notation={notation}
-        onSelect={(id) => dispatch({ type: 'goto', id })}
-      />
+      {linesOpen ? (
+        <PvLines
+          lines={linesOf(here)}
+          from={node}
+          chess960={chess960}
+          notation={notation}
+          onPlay={(ucis) => {
+            dispatch({ type: 'line', ucis });
+            setLinesOpen(false); // back to the moves, where the line now is
+          }}
+        />
+      ) : (
+        <MoveList
+          tree={tree}
+          free={nav.free}
+          cursor={nav.cursor}
+          notation={notation}
+          onSelect={(id) => dispatch({ type: 'goto', id })}
+        />
+      )}
       {/* Under the moves (A2.3); only once the engine has said something. */}
       {anyEval && (
         <EvalGraph

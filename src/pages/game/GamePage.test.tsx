@@ -37,6 +37,62 @@ async function openFixture(name: string) {
 const current = () =>
   document.querySelector('[aria-current="true"]')?.textContent?.replace(/[⁦⁩]/g, '');
 
+/**
+ * 1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6?? 4. Qxf7#, the user is Black: 3...Nf6 lets White mate.
+ * Analysed at balanced and deep with a fake engine whose line before 3...Nf6 is
+ * `bestFromBefore`; then the game page is opened.
+ */
+async function openScholar(bestFromBefore: string[]) {
+  const before = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3';
+  const afterNf6 = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4';
+  const now = '2026-12-15T00:00:00.000Z';
+  const game: Game = {
+    id: 'scholar',
+    pgnOriginal: '1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0',
+    pgnHash: 'scholar',
+    source: 'paste',
+    platform: 'chess.com',
+    white: 'them',
+    black: 'me',
+    userColor: 'black',
+    result: '1-0',
+    date: null,
+    speed: 'blitz',
+    variant: 'standard',
+    excludedFromStats: false,
+    tags: [],
+    ownerId: null,
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+  };
+  await db.games.clear();
+  await db.analyses.clear();
+  await db.games.add(game);
+  const engine = {
+    engineId: (): Promise<EngineId> =>
+      Promise.resolve({ name: 'stockfish', version: '19', build: 'lite-single', nnueNet: 'x' }),
+    analyse: (fen: string, options: AnalyseOptions) => {
+      const mate = fen === afterNf6;
+      const uciMoves = fen === before ? bestFromBefore : ['a2a3'];
+      const ev = mate ? { kind: 'mate' as const, value: 1 } : { kind: 'cp' as const, value: 0 };
+      const lines = Array.from({ length: options.multiPv ?? 1 }, () => ({ uciMoves, eval: ev }));
+      return Promise.resolve({ bestmove: uciMoves[0]!, lines, depth: 10 });
+    },
+  };
+  await analyseGame({ game, profile: 'balanced', engine, database: db });
+  // A finished deeper level too: it must not hide that the chosen level (balanced) is done.
+  await analyseGame({ game, profile: 'deep', engine, database: db });
+
+  render(
+    <MemoryRouter initialEntries={['/game/scholar']}>
+      <Routes>
+        <Route path="/game/:id" element={<GamePage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
 describe('game screen', () => {
   it('shows players, moves with variations, and remembers the game', async () => {
     const id = await openFixture('variations.pgn');
@@ -82,55 +138,7 @@ describe('game screen', () => {
   });
 
   it('offers "what was better?" on the user\'s own mistake and plays the engine line', async () => {
-    // 3...Nf6?? by the user (Black) lets White mate; the engine prefers 3...g6 4. Qf3.
-    const before = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3';
-    const afterNf6 = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4';
-    const now = '2026-12-15T00:00:00.000Z';
-    const game: Game = {
-      id: 'scholar',
-      pgnOriginal: '1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0',
-      pgnHash: 'scholar',
-      source: 'paste',
-      platform: 'chess.com',
-      white: 'them',
-      black: 'me',
-      userColor: 'black',
-      result: '1-0',
-      date: null,
-      speed: 'blitz',
-      variant: 'standard',
-      excludedFromStats: false,
-      tags: [],
-      ownerId: null,
-      createdAt: now,
-      updatedAt: now,
-      deletedAt: null,
-    };
-    await db.games.clear();
-    await db.analyses.clear();
-    await db.games.add(game);
-    const engine = {
-      engineId: (): Promise<EngineId> =>
-        Promise.resolve({ name: 'stockfish', version: '19', build: 'lite-single', nnueNet: 'x' }),
-      analyse: (fen: string, options: AnalyseOptions) => {
-        const mate = fen === afterNf6;
-        const uciMoves = fen === before ? ['g7g6', 'h5f3', 'g8f6'] : ['a2a3'];
-        const ev = mate ? { kind: 'mate' as const, value: 1 } : { kind: 'cp' as const, value: 0 };
-        const lines = Array.from({ length: options.multiPv ?? 1 }, () => ({ uciMoves, eval: ev }));
-        return Promise.resolve({ bestmove: uciMoves[0]!, lines, depth: 10 });
-      },
-    };
-    await analyseGame({ game, profile: 'balanced', engine, database: db });
-    // A finished deeper level too: it must not hide that the chosen level (balanced) is done.
-    await analyseGame({ game, profile: 'deep', engine, database: db });
-
-    render(
-      <MemoryRouter initialEntries={['/game/scholar']}>
-        <Routes>
-          <Route path="/game/:id" element={<GamePage />} />
-        </Routes>
-      </MemoryRouter>,
-    );
+    await openScholar(['g7g6', 'h5f3', 'g8f6']);
     // The game is analysed: its summary pops up, the user (Black) against the opponent.
     const summary = await screen.findByRole('dialog', { name: 'סיכום המשחק' });
     const cells = (name: RegExp) =>
@@ -175,5 +183,16 @@ describe('game screen', () => {
     // White's mate is the opponent's move: no card there.
     await userEvent.keyboard('{End}');
     expect(card()).toBeNull();
+  });
+
+  it('hides "what was better?" when the user played the engine\'s own move', async () => {
+    // Graded like Lichess, the engine's own move can still be a mistake when the evals disagree
+    // (seen at the fast level). The grade stays; only the card, which would compare the move
+    // with itself, is hidden (owner's decision).
+    await openScholar(['g8f6', 'h5f7']);
+    const summary = await screen.findByRole('dialog', { name: 'סיכום המשחק' });
+    await userEvent.click(within(summary).getByRole('button', { name: 'סגירה' }));
+    await userEvent.click(await screen.findByRole('button', { name: /f6.*טעות חמורה/ }));
+    expect(screen.queryByRole('region', { name: 'מה עדיף?' })).toBeNull();
   });
 });

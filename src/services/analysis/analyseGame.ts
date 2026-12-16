@@ -158,6 +158,7 @@ export function buildMoves(
       classification: grade.classification,
       isBook: grade.classification === 'book',
       isOnlyMove: grade.isOnlyMove,
+      isMissedWin: grade.isMissedWin,
       tags: [],
       openingPrincipleFlags: [],
       opportunities: [],
@@ -221,7 +222,7 @@ export function deriveAnalysis(
     if (m.classification === 'blunder') side.blunders++;
     else if (m.classification === 'mistake') side.mistakes++;
     else if (m.classification === 'inaccuracy') side.inaccuracies++;
-    else if (m.classification === 'missed-win') side.missedWins++;
+    if (m.isMissedWin) side.missedWins++; // a mark on top: the move is counted above too
   }
   const accuracy = gameAccuracy(
     analysis.positions.map((p) => p.winPct),

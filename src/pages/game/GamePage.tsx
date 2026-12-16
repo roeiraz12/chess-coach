@@ -134,6 +134,9 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
     const kind = badgeOf(move);
     if (!move?.classification || !isMistakeOrWorse(move.classification) || !kind) return undefined;
     if (game.userColor !== turnOf(before.fen)) return undefined;
+    // The engine's own move graded a mistake (evals from separate searches disagree): the card
+    // would compare the move with itself. The grade stays, Lichess-style (owner's decision).
+    if (move.playedUci === move.bestUci) return undefined;
     const ucis = move.bestLineUci.slice(0, BETTER_PLIES);
     const best = playLine(before, ucis.slice(0, 1), chess960, 'best')[0];
     if (!best) return undefined;

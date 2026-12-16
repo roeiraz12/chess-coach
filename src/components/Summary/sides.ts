@@ -24,8 +24,12 @@ export function sideSummary(analysis: GameAnalysis, side: Color, startColor: Col
   const counts = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<BadgeKind, number>;
   for (const move of analysis.moves) {
     const mover = move.ply % 2 === 1 ? startColor : startColor === 'white' ? 'black' : 'white';
-    const kind = mover === side ? badgeOf(move) : undefined;
-    if (kind) counts[kind]++;
+    if (mover !== side || !move.classification) continue;
+    // Grades as Lichess counts them; an only move has its own row instead of best's, and a
+    // missed win is counted on top of its mistake or blunder.
+    if (badgeOf(move) === 'only-move') counts['only-move']++;
+    else counts[move.classification]++;
+    if (move.isMissedWin) counts['missed-win']++;
   }
   return {
     accuracy: side === 'white' ? analysis.accuracyWhite : analysis.accuracyBlack,

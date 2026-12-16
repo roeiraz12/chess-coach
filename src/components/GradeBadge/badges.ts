@@ -1,15 +1,19 @@
 import type { Classification, MoveAnalysis } from '../../model/types';
 import type { StringKey } from '../../i18n/t';
 
-/** A grade as a badge: the eight classifications, plus "only move" (lesson 11). */
-export type BadgeKind = Classification | 'only-move';
+/** A grade as a badge: the seven classifications, plus the marks "only move" and "missed win". */
+export type BadgeKind = Classification | 'only-move' | 'missed-win';
 
 /**
- * The badge a graded move shows. An only move is a best move the engine says had no
- * good alternative, so its "!" replaces the ★.
+ * The badge a graded move shows. The marks say more than the grade under them: a missed win's
+ * ✕ replaces its ?/?? (it is still counted as a mistake or blunder), and an only move's "!"
+ * replaces the ★ (an only move is the engine's best with no good alternative).
  */
-export function badgeOf(move: Pick<MoveAnalysis, 'classification' | 'isOnlyMove'> | undefined) {
+export function badgeOf(
+  move: Pick<MoveAnalysis, 'classification' | 'isOnlyMove' | 'isMissedWin'> | undefined,
+) {
   if (!move?.classification) return undefined;
+  if (move.isMissedWin) return 'missed-win';
   if (move.isOnlyMove && move.classification === 'best') return 'only-move';
   return move.classification;
 }

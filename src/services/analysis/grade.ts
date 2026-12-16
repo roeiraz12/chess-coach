@@ -21,9 +21,16 @@ export const GRADE = {
   /** Below the inaccuracy line: the best move, or nearly as good. */
   best: 1,
   excellent: 2.5,
-  /** Missed win: the mover was winning (at least this) and is not any more (at most `after`). */
+  /** Missed win (a mark, not a grade): the mover was winning, at least this, and is not any more. */
   winning: 80,
   winningAfter: 60,
+  /**
+   * Mate rules, in centipawns from the mover's side (Lichess's published behaviour): allowing a
+   * forced mate is a blunder, or less when the mover was lost already; letting a forced mate go
+   * is a blunder, or less when the mover is still winning big.
+   */
+  mateCpInaccuracy: 1000,
+  mateCpMistake: 700,
 } as const;
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
@@ -95,6 +102,8 @@ export interface Grade {
   classification: Classification;
   /** The only good move here (pass-2 lines show every other one loses a mistake's worth). */
   isOnlyMove: boolean;
+  /** A won position let go (owner's decision: a mark on top of the grade, like an only move). */
+  isMissedWin: boolean;
   /** How much the move cost the mover, in win% points (never below 0). */
   drop: number;
 }
@@ -119,23 +128,68 @@ export function gradeMove(input: GradeInput): Grade {
   const after = forMover(input.after.winPct, input.mover);
   const drop = Math.max(0, before - after);
   const isOnlyMove = onlyMove(input);
-  const grade = (classification: Classification): Grade => ({ classification, isOnlyMove, drop });
+  const isMissedWin =
+    !input.isBook &&
+    before >= GRADE.winning &&
+    after <= GRADE.winningAfter &&
+    drop >= GRADE.mistake;
+  const grade = (classification: Classification): Grade => ({
+    classification,
+    isOnlyMove,
+    isMissedWin,
+    drop,
+  });
+  // No error: how close to the best move it was.
+  const fine = () => {
+    if (input.playedUci === input.before.bestUci || drop < GRADE.best) return grade('best');
+    if (drop < GRADE.excellent) return grade('excellent');
+    return grade('good');
+  };
 
   if (input.isBook) return grade('book');
-  // The engine's own move is never a mistake. Evals come from separate searches, so a drop can
-  // show even then (seen: +11.8 before, +3.2 after the engine's move, at the fast level).
-  if (input.playedUci === input.before.bestUci) return grade('best');
-  if (before >= GRADE.winning && after <= GRADE.winningAfter && drop >= GRADE.mistake) {
-    return grade('missed-win');
+
+  // With a forced mate on either side, Lichess judges by the mate rules only (owner's decision:
+  // grade like Lichess, so that only depth and the net make a difference).
+  const mateBefore = mateFor(input.before, input.mover);
+  const mateAfter = mateFor(input.after, input.mover);
+  if (mateBefore || mateAfter) {
+    if (!mateBefore && mateAfter === 'loss') {
+      // Allowed a forced mate: less bad when the mover was lost already.
+      const cp = moverCp(input.before, input.mover);
+      if (cp <= -GRADE.mateCpInaccuracy) return grade('inaccuracy');
+      if (cp <= -GRADE.mateCpMistake) return grade('mistake');
+      return grade('blunder');
+    }
+    if (mateBefore === 'win' && mateAfter !== 'win') {
+      // Let a forced mate go: less bad when still winning big.
+      if (mateAfter === 'loss') return grade('blunder');
+      const cp = moverCp(input.after, input.mover);
+      if (cp >= GRADE.mateCpInaccuracy) return grade('inaccuracy');
+      if (cp >= GRADE.mateCpMistake) return grade('mistake');
+      return grade('blunder');
+    }
+    return fine(); // a mate kept, delayed, or still coming against the mover: no error
   }
+
   if (drop >= GRADE.blunder) return grade('blunder');
   if (drop >= GRADE.mistake) return grade('mistake');
   if (drop >= GRADE.inaccuracy) return grade('inaccuracy');
-  if (drop < GRADE.best) return grade('best');
-  if (drop < GRADE.excellent) return grade('excellent');
-  return grade('good');
+  return fine();
 }
 
-/** A grade that counts as a mistake for "what was better?" and the counts. */
+/** A forced mate in the position, from the mover's side; a mate on the board counts too. */
+function mateFor(p: PositionEval, mover: Color): 'win' | 'loss' | null {
+  if (p.eval.kind !== 'mate') return null;
+  const whiteMates = p.eval.value === 0 ? p.winPct > 50 : p.eval.value > 0;
+  return whiteMates === (mover === 'white') ? 'win' : 'loss';
+}
+
+/** The eval in centipawns from the mover's side (a mate counts as ±1000 here, never used). */
+function moverCp(p: PositionEval, mover: Color): number {
+  const cp = p.eval.kind === 'cp' ? p.eval.value : Math.sign(p.eval.value) * 1000;
+  return mover === 'white' ? cp : -cp;
+}
+
+/** A grade that counts as a mistake for "what was better?" (a missed win is one of these too). */
 export const isMistakeOrWorse = (c: Classification | undefined) =>
-  c === 'mistake' || c === 'blunder' || c === 'missed-win';
+  c === 'mistake' || c === 'blunder';

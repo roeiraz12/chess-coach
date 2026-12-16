@@ -20,6 +20,8 @@
     "engine:copy": "node scripts/copy-engine.mjs",
     "engine:copy-full": "node scripts/copy-engine.mjs --full",
     "openings:build": "node scripts/build-openings.ts",
+    "compare:lichess": "node --import ./scripts/ts-resolve.mjs scripts/compare-lichess.ts",
+    "golden:counts": "node --import ./scripts/ts-resolve.mjs scripts/golden-counts.ts",
     "postinstall": "node scripts/copy-engine.mjs"
   },
   "dependencies": {

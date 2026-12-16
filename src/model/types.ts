@@ -151,7 +151,7 @@ export interface MoveTree {
 // ---------- analysis ----------
 
 export type Classification =
-  'book' | 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'blunder' | 'missed-win';
+  'book' | 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
 
 export type TacticalTheme =
   | 'hanging-piece'
@@ -199,6 +199,8 @@ export interface MoveAnalysis {
   classification?: Classification;
   isBook: boolean;
   isOnlyMove: boolean;
+  /** A won position let go: a mark on top of the grade (A3.1, like Lichess's grades). */
+  isMissedWin?: boolean;
   tags: TacticalTheme[];
   openingPrincipleFlags: OpeningPrincipleFlag[];
   opportunities: Opportunity[];

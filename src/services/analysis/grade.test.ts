@@ -29,6 +29,40 @@ describe('Lichess-style accuracy', () => {
     expect(golden.games.length).toBeGreaterThanOrEqual(10);
   });
 
+  it("gives back Lichess's inaccuracy / mistake / blunder counts on its own evals", () => {
+    // 58 of 60: the two left over are drops of 5.02 and 5.24 against the line at 5 (rounding).
+    let match = 0;
+    let total = 0;
+    for (const game of golden.games) {
+      const evals = [{ kind: 'cp', value: 15 } as Eval, ...(game.evals as Eval[])];
+      const wins = whiteWinPcts(game.evals as Eval[]);
+      const at = (i: number) => pos(wins[i]!, { eval: evals[i]!, bestUci: null });
+      const counts = {
+        white: { inaccuracy: 0, mistake: 0, blunder: 0 },
+        black: { inaccuracy: 0, mistake: 0, blunder: 0 },
+      };
+      for (let i = 0; i + 1 < evals.length; i++) {
+        const mover = i % 2 === 0 ? 'white' : 'black';
+        const c = gradeMove({
+          mover,
+          before: at(i),
+          after: at(i + 1),
+          playedUci: '',
+          isBook: false,
+        }).classification;
+        if (c === 'inaccuracy' || c === 'mistake' || c === 'blunder') counts[mover][c]++;
+      }
+      for (const side of ['white', 'black'] as const) {
+        for (const k of ['inaccuracy', 'mistake', 'blunder'] as const) {
+          total++;
+          if (counts[side][k] === game.counts[side][k]) match++;
+        }
+      }
+    }
+    expect(total).toBe(60);
+    expect(match).toBeGreaterThanOrEqual(58);
+  });
+
   it('gives a move 100 when it loses nothing, and less the more it loses', () => {
     expect(moveAccuracy(60, 60)).toBe(100);
     expect(moveAccuracy(60, 70)).toBe(100);
@@ -73,12 +107,11 @@ describe('move grades', () => {
     expect(grade(50, 40).drop).toBe(10);
   });
 
-  it("never grades the engine's own move as a mistake, even when the evals disagree", () => {
-    // Seen at the fast level: +11.8 before, +3.2 after the engine's move (separate searches).
-    const g = grade(99, 85, { played: 'e2e4' });
-    expect(g.classification).toBe('best');
-    expect(g.drop).toBe(14); // the drop is still reported, and still costs accuracy
-    expect(grade(99, 50, { played: 'e2e4' }).classification).toBe('best'); // not a missed win
+  it("grades the engine's own move by the drop too, like Lichess", () => {
+    // Evals from separate searches can disagree; Lichess grades by the drop all the same, and
+    // so do we now (owner's decision: only depth and the net should make a difference).
+    expect(grade(99, 80, { played: 'e2e4' }).classification).toBe('blunder');
+    expect(grade(50, 49, { played: 'e2e4' }).classification).toBe('best');
   });
 
   it('works from Black’s side too', () => {
@@ -94,8 +127,11 @@ describe('move grades', () => {
 
   it('a book move is book, and a winning position thrown away is a missed win', () => {
     expect(grade(50, 30, { book: true }).classification).toBe('book');
-    expect(grade(90, 55).classification).toBe('missed-win');
-    expect(grade(90, 75).classification).toBe('blunder'); // still winning: not missed
+    // A missed win is a mark on top of the grade, which stays a mistake or blunder (as Lichess).
+    expect(grade(90, 55)).toMatchObject({ classification: 'blunder', isMissedWin: true });
+    expect(grade(85, 60)).toMatchObject({ classification: 'blunder', isMissedWin: true });
+    expect(grade(82, 70)).toMatchObject({ classification: 'mistake', isMissedWin: false });
+    expect(grade(90, 75).isMissedWin).toBe(false); // still winning: not missed
   });
 
   it('finds the only move from the pass-2 lines', () => {
@@ -121,5 +157,35 @@ describe('move grades', () => {
         isBook: false,
       }).isOnlyMove,
     ).toBe(false);
+  });
+});
+
+describe('mate rules (as Lichess describes them)', () => {
+  const at = (ev: Eval, whiteWinPct = winPct(ev)) => pos(whiteWinPct, { eval: ev });
+  const cp = (value: number) => ({ kind: 'cp' as const, value });
+  const mate = (value: number) => ({ kind: 'mate' as const, value });
+  const g = (before: PositionEval, after: PositionEval, mover: 'white' | 'black' = 'white') =>
+    gradeMove({ mover, before, after, playedUci: 'd2d4', isBook: false }).classification;
+
+  it('allowing a forced mate is a blunder, less when the mover was lost already', () => {
+    expect(g(at(cp(50)), at(mate(-3)))).toBe('blunder');
+    expect(g(at(cp(-800)), at(mate(-3)))).toBe('mistake');
+    expect(g(at(cp(-1200)), at(mate(-3)))).toBe('inaccuracy');
+    expect(g(at(cp(-50)), at(mate(3)), 'black')).toBe('blunder'); // Black allowed White's mate
+  });
+
+  it('letting a forced mate go is a blunder, less when still winning big', () => {
+    expect(g(at(mate(4)), at(cp(300)))).toBe('blunder');
+    expect(g(at(mate(4)), at(cp(800)))).toBe('mistake');
+    expect(g(at(mate(4)), at(cp(1500)))).toBe('inaccuracy');
+    expect(g(at(mate(4)), at(mate(-2)))).toBe('blunder');
+  });
+
+  it('a mate kept or delayed, or one still coming against the mover, is no error', () => {
+    expect(g(at(mate(2)), at(mate(5)))).not.toMatch(/inaccuracy|mistake|blunder/);
+    expect(g(at(mate(-2)), at(mate(-1)))).not.toMatch(/inaccuracy|mistake|blunder/);
+    expect(g(at(mate(-5)), at(cp(-900)))).not.toMatch(/inaccuracy|mistake|blunder/);
+    // A mate on the board: the stored win% says who won.
+    expect(g(at(mate(1)), at(mate(0), 100))).toBe('best');
   });
 });

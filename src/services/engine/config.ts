@@ -39,6 +39,8 @@ export const SEARCH_TIMEOUT_MS = 120_000;
  * are graded again from their saved evals, without the engine (8.6).
  * 1: A2, evals only. 2: A3.1, grades and Lichess-style accuracy.
  * 3: A3.1, each side's accuracy also kept on the game (for the library).
- * 4: A3.1, the engine's own move is graded best whatever the evals say.
+ * 4: A3.1, the engine's own move is graded best whatever the evals say (undone in 5).
+ * 5: A3.1, graded like Lichess (owner's decision): by the win% drop only, Lichess's mate rules,
+ *    missed win a mark on top of the grade.
  */
-export const ALGORITHM_VERSION = 4;
+export const ALGORITHM_VERSION = 5;

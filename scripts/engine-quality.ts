@@ -18,7 +18,7 @@ import {
   toWhitePov,
   winPct,
   type WhiteEval,
-} from '../src/lab/engine/uci.ts';
+} from '../src/services/engine/uci.ts';
 import { BENCH_GAME_PGN, FAST_CANDIDATES } from '../src/lab/engine/positions.ts';
 import { pgnToPositions, type GamePositions } from '../src/lab/engine/pgn-positions.ts';
 

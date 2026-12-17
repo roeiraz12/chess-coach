@@ -21,7 +21,7 @@ describe('time chart', () => {
       move(7, 2, true, 'mistake'), // both: amber with its badge
     ];
     const { container } = render(
-      <TimeChart moves={moves} labelOf={(p) => `move ${p}`} onJump={() => {}} />,
+      <TimeChart titleId="t" moves={moves} labelOf={(p) => `move ${p}`} onJump={() => {}} />,
     );
     const bars = [...container.querySelectorAll('[data-pressure]')] as HTMLElement[];
     expect(bars.map((b) => b.dataset.pressure)).toEqual(['false', 'false', 'true', 'true']);
@@ -36,6 +36,7 @@ describe('time chart', () => {
     const onJump = vi.fn();
     render(
       <TimeChart
+        titleId="t"
         moves={[move(2, 10, false), move(4, 75, false, 'blunder')]}
         labelOf={(p) => `move ${p}`}
         onJump={onJump}
@@ -52,5 +53,27 @@ describe('time chart', () => {
     expect(onJump).toHaveBeenCalledWith(4);
     await userEvent.click(screen.getByRole('button', { name: 'למסע' }));
     expect(onJump).toHaveBeenCalledTimes(2);
+  });
+
+  it('paints rushed and long-think mistakes red with their icon, and explains it under ⓘ', async () => {
+    const moves = [
+      { ...move(1, 2, false, 'blunder'), timeMark: 'rushed' as const },
+      { ...move(3, 60, false, 'mistake'), timeMark: 'long' as const },
+      move(5, 10, false),
+    ];
+    const { container } = render(
+      <TimeChart titleId="t" moves={moves} labelOf={(p) => `move ${p}`} onJump={() => {}} />,
+    );
+    const marks = [...container.querySelectorAll('[data-mark]')].map((b) =>
+      b.getAttribute('data-mark'),
+    );
+    expect(marks).toEqual(['rushed', 'long']);
+    expect(screen.getByText(/⚡ 1 · ⏳ 1/)).toBeInTheDocument();
+    const info = screen.getByRole('button', { name: 'מה רואים בגרף' });
+    expect(screen.queryByText(/מסע חפוז: טעות/)).toBeNull();
+    await userEvent.click(info);
+    expect(info).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/מסע חפוז: טעות/)).toBeInTheDocument();
+    expect(screen.getByText(/חשיבה ארוכה שלא עזרה: טעות/)).toBeInTheDocument();
   });
 });

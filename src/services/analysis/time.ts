@@ -3,7 +3,7 @@
  * Pure: the clocks are on the game tree, the time control on the game.
  */
 import type { TreeNode } from '../pgn/tree';
-import { TIME_PRESSURE } from '../engine/config';
+import { TIME_MARKS, TIME_PRESSURE } from '../engine/config';
 
 export interface TimeControl {
   baseMs: number;
@@ -45,4 +45,54 @@ export function moveTimes(line: TreeNode[], tc: TimeControl | null): (MoveTime |
       underPressure: before < pressure,
     };
   });
+}
+
+/** A move worth marking on the time chart (TIME_MARKS). */
+export type TimeMark = 'rushed' | 'long';
+
+export interface MarkInput {
+  ply: number;
+  isUserMove: boolean;
+  isBook: boolean;
+  timeSpentMs?: number;
+  underTimePressure: boolean | null;
+  /** What the move cost its mover, in win% points. */
+  drop: number;
+  /** The mover had only one legal move: nothing to think about. */
+  forced: boolean;
+}
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+};
+
+/**
+ * The user's rushed mistakes and long thinks that still went wrong (owner's choice, A3.2).
+ * Time pressure has its own color and is left out here, like book moves and forced moves.
+ */
+export function timeMarks(moves: MarkInput[], tc: TimeControl | null): Map<number, TimeMark> {
+  const mine = moves.filter((m) => m.isUserMove && m.timeSpentMs !== undefined);
+  const normal = mine.filter((m) => !m.isBook && m.underTimePressure === false);
+  const usual =
+    normal.length >= TIME_MARKS.minMovesForMedian || !tc
+      ? median(normal.map((m) => m.timeSpentMs!).concat(normal.length ? [] : [10_000]))
+      : tc.baseMs / 60;
+  const rushedLine = Math.max(usual * TIME_MARKS.rushedFraction, TIME_MARKS.rushedMinMs);
+  const longLine = Math.max(usual * TIME_MARKS.longFraction, TIME_MARKS.longMinMs);
+
+  const marks: { ply: number; mark: TimeMark; drop: number }[] = [];
+  for (const m of normal) {
+    if (m.forced || m.drop < TIME_MARKS.minDrop) continue;
+    const spent = m.timeSpentMs!;
+    const early = m.ply <= TIME_MARKS.earlyPlies;
+    if (spent <= rushedLine && (!early || m.drop >= TIME_MARKS.earlyMinDrop)) {
+      marks.push({ ply: m.ply, mark: 'rushed', drop: m.drop });
+    } else if (spent >= longLine) {
+      marks.push({ ply: m.ply, mark: 'long', drop: m.drop });
+    }
+  }
+  marks.sort((a, b) => b.drop - a.drop || a.ply - b.ply);
+  return new Map(marks.slice(0, TIME_MARKS.maxMarks).map((m) => [m.ply, m.mark]));
 }

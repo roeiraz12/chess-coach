@@ -88,10 +88,8 @@ export function SummaryTab({
       {moments('summary-good', 'summaryTab.goodMoments', analysis.goodMomentPlies, false)}
       {timed.length > 0 && (
         <section className={styles.section} aria-labelledby="summary-time">
-          <h3 id="summary-time" className={styles.heading}>
-            {t('summaryTab.time')}
-          </h3>
           <TimeChart
+            titleId="summary-time"
             moves={timed}
             labelOf={(ply) => moveLabel(line[ply]!, notation)}
             onJump={onJump}

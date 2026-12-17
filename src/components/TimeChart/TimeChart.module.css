@@ -50,6 +50,73 @@
   background: #d39b12;
 }
 
+/* A rushed mistake or a long think that went wrong: the blunder badge's red (owner's choice). */
+.bar[data-mark] {
+  background: #c4302b;
+}
+
+.icon {
+  font-size: 0.75rem;
+  line-height: 1;
+  margin-block-end: 2px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-body);
+}
+
+/* ⓘ: round, small to look at, 48px to touch. */
+.info {
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  margin-block: calc((var(--touch-target) - 26px) / -2);
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font:
+    italic 700 0.9375rem Georgia,
+    serif;
+  position: relative;
+}
+
+.info::before {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  inline-size: 24px;
+  block-size: 24px;
+  transform: translate(-50%, -50%);
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+
+.info[aria-expanded='true'] {
+  color: var(--color-text);
+}
+
+.help {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: 8px;
+  background: var(--color-bg);
+  font-size: 0.875rem;
+}
+
+.help p {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
 .legend {
   margin: 0;
   display: flex;
@@ -60,10 +127,19 @@
 }
 
 .swatch {
+  flex: none;
   inline-size: 12px;
   block-size: 12px;
   border-radius: 2px;
   background: #d39b12;
+}
+
+.swatch[data-kind='normal'] {
+  background: color-mix(in srgb, var(--color-primary) 55%, var(--color-surface));
+}
+
+.swatch[data-kind='mark'] {
+  background: #c4302b;
 }
 
 .chosen {

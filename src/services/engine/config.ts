@@ -44,8 +44,9 @@ export const SEARCH_TIMEOUT_MS = 120_000;
  *    missed win a mark on top of the grade.
  * 6: A3.2, key moments, good moments and time per move.
  * 7: "best" (★) only for the engine's own move; a near-equal move is "excellent".
+ * 8: time marks on the time chart: rushed mistakes and long thinks that still went wrong.
  */
-export const ALGORITHM_VERSION = 7;
+export const ALGORITHM_VERSION = 8;
 
 /**
  * Game summary thresholds (spec 6.5, 20; owner's choices for A3.2).
@@ -57,3 +58,23 @@ export const MOMENTS = { keyMax: 5, keyMinDrop: 5, difficultWinPct: 20 } as cons
 
 /** In time pressure: under this share of the base time, but never under `minMs` (owner's choice). */
 export const TIME_PRESSURE = { fraction: 0.1, minMs: 30_000 } as const;
+
+/**
+ * Marks on the time chart (owner's choice of the two ideas, A3.2): a mistake or worse made
+ * - "rushed": fast for this player in this game, with time on the clock;
+ * - "long": after a long think, which still went wrong.
+ * Measured against the user's median think in the game (book and time-pressure moves left
+ * out); with fewer than `minMovesForMedian` such moves, base time / 60 stands in for it.
+ * In the first 5 moves a rushed mark needs a blunder's drop. At most `maxMarks`, biggest drop first.
+ */
+export const TIME_MARKS = {
+  minDrop: 10,
+  rushedFraction: 0.5,
+  rushedMinMs: 3_000,
+  longFraction: 2.5,
+  longMinMs: 25_000,
+  minMovesForMedian: 12,
+  earlyPlies: 10,
+  earlyMinDrop: 15,
+  maxMarks: 3,
+} as const;

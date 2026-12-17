@@ -1,6 +1,6 @@
 import { parseGames } from '../pgn/parse';
 import { mainline } from '../pgn/tree';
-import { moveTimes, parseTimeControl, pressureLineMs } from './time';
+import { moveTimes, parseTimeControl, pressureLineMs, timeMarks, type MarkInput } from './time';
 
 const lineOf = (pgn: string) => {
   const [g] = parseGames(pgn);
@@ -39,5 +39,70 @@ describe('time per move', () => {
     const line = lineOf('1. e4 e5 *');
     expect(moveTimes(line, { baseMs: 600_000, incrementMs: 0 })).toEqual([null, null]);
     expect(moveTimes(lineOf('1. e4 {[%clk 0:09:58]} e5 *'), null)).toEqual([null, null]);
+  });
+});
+
+describe('time marks', () => {
+  const tc = { baseMs: 600_000, incrementMs: 0 };
+  /** 12 ordinary moves of 10 s by the user (median 10 s), at odd plies from 21 on. */
+  const ordinary = (): MarkInput[] =>
+    Array.from({ length: 12 }, (_, i) => ({
+      ply: 21 + 2 * i,
+      isUserMove: true,
+      isBook: false,
+      timeSpentMs: 10_000,
+      underTimePressure: false,
+      drop: 0,
+      forced: false,
+    }));
+  const move = (ply: number, seconds: number, drop: number, extra: Partial<MarkInput> = {}) => ({
+    ply,
+    isUserMove: true,
+    isBook: false,
+    timeSpentMs: seconds * 1000,
+    underTimePressure: false,
+    drop,
+    forced: false,
+    ...extra,
+  });
+
+  it('marks a fast mistake as rushed and a long think that went wrong as long', () => {
+    const marks = timeMarks(
+      [...ordinary(), move(51, 3, 18), move(53, 40, 12), move(55, 8, 12), move(57, 40, 4)],
+      tc,
+    );
+    // 3 s ≤ max(5 s, 3 s): rushed. 40 s ≥ max(25 s, 25 s): long. 8 s is ordinary. A long
+    // think that cost 4 points is not a mistake.
+    expect([...marks]).toEqual([
+      [51, 'rushed'],
+      [53, 'long'],
+    ]);
+  });
+
+  it('leaves out time pressure, book moves, forced moves and the opponent', () => {
+    const marks = timeMarks(
+      [
+        ...ordinary(),
+        move(51, 2, 20, { underTimePressure: true }),
+        move(53, 2, 20, { isBook: true }),
+        move(55, 2, 20, { forced: true }),
+        move(56, 2, 20, { isUserMove: false }),
+      ],
+      tc,
+    );
+    expect(marks.size).toBe(0);
+  });
+
+  it('asks a blunder of a rushed move in the first 5 moves, and keeps the 3 costliest', () => {
+    expect(timeMarks([...ordinary(), move(7, 2, 12)], tc).size).toBe(0);
+    expect(timeMarks([...ordinary(), move(7, 2, 16)], tc).get(7)).toBe('rushed');
+    const many = [20, 30, 15, 25].map((drop, i) => move(61 + 2 * i, 2, drop));
+    expect([...timeMarks([...ordinary(), ...many], tc).keys()]).toEqual([63, 67, 61]);
+  });
+
+  it('with few moves, measures against base time / 60 (10 s for 10 minutes)', () => {
+    // 3 ordinary moves of 60 s: too few for a median, so "usual" is 10 s, not 60 s.
+    const few = [move(21, 60, 0), move(23, 60, 0), move(25, 60, 0), move(27, 4, 15)];
+    expect(timeMarks(few, tc).get(27)).toBe('rushed');
   });
 });

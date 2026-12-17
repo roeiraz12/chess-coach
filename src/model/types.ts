@@ -210,6 +210,8 @@ export interface MoveAnalysis {
   depth: number;
   nodes: number;
   timeSpentMs?: number;
+  /** On the time chart (A3.2): a rushed mistake, or a long think that still went wrong. */
+  timeMark?: 'rushed' | 'long';
   explanationStatus: 'none' | 'template' | 'llm';
 }
 

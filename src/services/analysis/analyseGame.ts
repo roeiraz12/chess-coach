@@ -21,9 +21,9 @@ import type {
 import { winPct } from '../engine/uci';
 import { ALGORITHM_VERSION, CRITICAL_DROP_PCT, LEVEL_NODES, PASS2_MULTIPV } from '../engine/config';
 import { AbortError, type EngineService, type Priority } from '../engine/engineService';
-import { positionOf } from '../game/position';
-import { keyMoments, goodMoments } from './moments';
-import { moveTimes, parseTimeControl } from './time';
+import { destsOf, positionOf } from '../game/position';
+import { dropOf, keyMoments, goodMoments } from './moments';
+import { moveTimes, parseTimeControl, timeMarks } from './time';
 import { gameAccuracy, gradeMove, moveAccuracy, forMover } from './grade';
 import { findOpening, loadBook, type OpeningInfo } from '../openings/openings';
 import { uuidV5 } from '../pgn/hash';
@@ -91,6 +91,10 @@ export function criticalPlies(positions: PositionEval[], line: TreeNode[]): numb
   }
   return out;
 }
+
+/** How many legal moves the side to move has (1 = forced). */
+const legalMoveCount = (fen: string) =>
+  [...destsOf(fen, false).values()].reduce((n, d: string[]) => n + d.length, 0);
 
 /** Mate or stalemate: the result is known without the engine. */
 export function terminalEval(fen: string): PositionEval | null {
@@ -226,6 +230,19 @@ export function deriveAnalysis(
       : { ...m, timeSpentMs: undefined, underTimePressure: null };
   });
   const startColor = moverOf(line[0]!.fen);
+  const marks = timeMarks(
+    moves.map((m) => ({
+      ply: m.ply,
+      isUserMove: m.isUserMove,
+      isBook: m.isBook,
+      timeSpentMs: m.timeSpentMs,
+      underTimePressure: m.underTimePressure,
+      drop: dropOf(m, moverOf(line[m.ply - 1]!.fen)),
+      forced: legalMoveCount(line[m.ply - 1]!.fen) === 1,
+    })),
+    parseTimeControl(timeControl),
+  );
+  for (const m of moves) m.timeMark = marks.get(m.ply);
   const counts = { white: zeroCounts(), black: zeroCounts() };
   for (const m of moves) {
     const side = counts[moverOf(line[m.ply - 1]!.fen)];

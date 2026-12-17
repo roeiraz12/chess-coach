@@ -14,11 +14,12 @@ import { NavRow, type NavCommand } from '../../components/NavRow/NavRow';
 import { EvalBar } from '../../components/EvalBar/EvalBar';
 import { LevelRow } from '../../components/LevelRow/LevelRow';
 import { EvalGraph } from '../../components/EvalGraph/EvalGraph';
-import { isMistakeOrWorse } from '../../services/analysis/grade';
+import { gradeMove, isMistakeOrWorse } from '../../services/analysis/grade';
 import { evalText } from '../../services/analysis/format';
 import {
   currentNode,
   initialNav,
+  nodeOf,
   navReducer,
   nextNode,
   pathToCursor,
@@ -30,8 +31,10 @@ import { clockText, displaySan } from '../../services/pgn/notation';
 import { parseGames } from '../../services/pgn/parse';
 import { mainline, type GameTree, type TreeNode } from '../../services/pgn/tree';
 import { t, type StringKey } from '../../i18n/t';
-import type { AnalysisProfile, Color, Game } from '../../model/types';
+import type { AnalysisProfile, Color, Game, PositionEval } from '../../model/types';
+import { LEVEL_NODES } from '../../services/engine/config';
 import { useGameAnalysis } from './useGameAnalysis';
+import { useLiveEval } from './useLiveEval';
 import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
 import styles from './GamePage.module.css';
@@ -125,10 +128,35 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   // Grey arrow for the next move of the game; none in the user's own variation (lesson 10).
   const nextMove = next && !inFree ? next.uci : undefined;
   const ply = mainPly.get(nav.cursor);
-  const here = ply === undefined ? undefined : analysis.positionAt(ply);
+  // Off the main line (a variation, the user's own moves, the engine's line) the engine
+  // analyses the position on the board live (owner's request, A3.2).
+  const liveAt = useLiveEval(
+    ply === undefined && analysis.run.kind !== 'unsupported' ? fen : undefined,
+    LEVEL_NODES[level],
+  );
+  const evalOf = (n: TreeNode): PositionEval | undefined => {
+    const p = mainPly.get(n.id);
+    return p === undefined ? liveAt(n.fen) : analysis.positionAt(p);
+  };
+  const here = evalOf(node);
   const bestMove = here?.bestUci ?? undefined;
   const gradeAt = (p: number | undefined) =>
     p === undefined || p === 0 ? undefined : badgeOf(analysis.moveAt(p));
+  // A move off the main line, graded live from the evals before and after it.
+  const liveGrade = (n: TreeNode) => {
+    const parent = n.parentId ? nodeOf(nav, n.parentId) : undefined;
+    const before = parent && evalOf(parent);
+    const after = evalOf(n);
+    if (!parent || !before || !after) return undefined;
+    const mover = turnOf(parent.fen);
+    return badgeOf(gradeMove({ mover, before, after, playedUci: n.uci, isBook: false }));
+  };
+  const badgeFor = (id: string) => {
+    const p = mainPly.get(id);
+    if (p !== undefined) return gradeAt(p);
+    const n = nodeOf(nav, id);
+    return n ? liveGrade(n) : undefined;
+  };
   // "What was better?" (A3): only on the user's own mistakes, from the position before them.
   // Whose move it was comes from the game now, not from the saved analysis: the user's color
   // can be set after the game was analysed.
@@ -206,7 +234,7 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           nextMove={nextMove}
           nextMoveBad={offered !== undefined || atMistakeStart}
           bestMove={offered ? undefined : bestMove}
-          badge={gradeAt(ply)}
+          badge={badgeFor(nav.cursor)}
           onMove={(from, to) => dispatch({ type: 'move', from, to })}
         />
       </div>

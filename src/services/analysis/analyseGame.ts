@@ -93,7 +93,7 @@ export function criticalPlies(positions: PositionEval[], line: TreeNode[]): numb
 }
 
 /** Mate or stalemate: the result is known without the engine. */
-function terminalEval(fen: string): PositionEval | null {
+export function terminalEval(fen: string): PositionEval | null {
   const pos = positionOf(fen);
   if (!pos) return null;
   if (pos.isCheckmate()) {

@@ -38,6 +38,18 @@ describe('settings page', () => {
     expect((await getProfile()).settings.moveNotation).toBe('san');
   });
 
+  it('turns the sounds off and on, on by default', async () => {
+    renderPage();
+    const on = await screen.findByRole('button', { name: 'פועל' });
+    const off = screen.getByRole('button', { name: 'כבוי' });
+    expect(on).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(off);
+    await waitFor(() => expect(off).toHaveAttribute('aria-pressed', 'true'));
+    expect((await getProfile()).settings.sounds).toBe(false);
+    await userEvent.click(on);
+    await waitFor(async () => expect((await getProfile()).settings.sounds).toBe(true));
+  });
+
   it('deletes all data only after the second tap', async () => {
     await saveProfile({ chessUsername: 'coach_tester' });
     const assign = vi.fn();

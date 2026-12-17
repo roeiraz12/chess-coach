@@ -24,7 +24,7 @@ const NOTATIONS: {
 
 /**
  * More → Settings: Chess.com username, analysis level, move notation (spec 4.5, lesson 6),
- * and deleting all data on this device.
+ * board sounds (ADR-0012), and deleting all data on this device.
  */
 export function SettingsPage() {
   const profile = useProfile();
@@ -58,6 +58,10 @@ function SettingsForm({ profile }: { profile: LocalProfile }) {
 
   function setNotation(moveNotation: MoveNotation) {
     void saveProfile({ settings: { ...profile.settings, moveNotation } });
+  }
+
+  function setSounds(sounds: boolean) {
+    void saveProfile({ settings: { ...profile.settings, sounds } });
   }
 
   function setLevel(analysisProfile: AnalysisProfile) {
@@ -131,6 +135,23 @@ function SettingsForm({ profile }: { profile: LocalProfile }) {
                 <ChessToken>{n.sample}</ChessToken>
               </span>
               {t(n.label)}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className={controls.group}>
+        <legend className={controls.label}>{t('settings.sounds')}</legend>
+        <div className={controls.row}>
+          {([true, false] as const).map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              className={styles.choice}
+              aria-pressed={profile.settings.sounds === on}
+              onClick={() => setSounds(on)}
+            >
+              {t(on ? 'settings.soundsOn' : 'settings.soundsOff')}
             </button>
           ))}
         </div>

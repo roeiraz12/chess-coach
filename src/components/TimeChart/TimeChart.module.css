@@ -1,0 +1,57 @@
+.wrap {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.chart {
+  block-size: 96px;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  padding-block-start: 18px; /* room for a badge over the tallest bar */
+  touch-action: none; /* a drag moves through the game, not the page */
+  cursor: pointer;
+}
+
+.slot {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.slot svg {
+  margin: 0 0 2px;
+  font-size: 0.75rem; /* the badge is 1.25em: about 15px */
+  flex: none;
+}
+
+.bar {
+  inline-size: 100%;
+  border-radius: 2px 2px 0 0;
+  background: color-mix(in srgb, var(--color-primary) 55%, var(--color-surface));
+}
+
+/* Time pressure: the amber of the inaccuracy badge. */
+.bar[data-pressure='true'] {
+  background: #d39b12;
+}
+
+.legend {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.swatch {
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 2px;
+  background: #d39b12;
+}

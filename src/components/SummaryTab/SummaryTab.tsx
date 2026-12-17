@@ -8,6 +8,7 @@ import { ChessToken } from '../ChessToken';
 import { GradeBadge } from '../GradeBadge/GradeBadge';
 import { badgeOf } from '../GradeBadge/badges';
 import { Scoreboard } from '../Summary/Scoreboard';
+import { TimeChart } from '../TimeChart/TimeChart';
 import styles from './SummaryTab.module.css';
 
 /**
@@ -29,6 +30,11 @@ export function SummaryTab({
   onJump: (ply: number) => void;
 }) {
   const exit = game.bookExitPly === undefined ? undefined : line[game.bookExitPly];
+  // The user's moves with a clock time; none in daily games or without %clk. Whose move it
+  // was comes from the game's color now (it can be set after the analysis).
+  const timed = analysis.moves.filter(
+    (m) => m.timeSpentMs !== undefined && turnOf(line[m.ply - 1]!.fen) === game.userColor,
+  );
 
   const moments = (id: string, title: StringKey, plies: number[], withDrop: boolean) =>
     plies.length > 0 && (
@@ -70,6 +76,14 @@ export function SummaryTab({
       />
       {moments('summary-key', 'summaryTab.keyMoments', analysis.keyMomentPlies, true)}
       {moments('summary-good', 'summaryTab.goodMoments', analysis.goodMomentPlies, false)}
+      {timed.length > 0 && (
+        <section className={styles.section} aria-labelledby="summary-time">
+          <h3 id="summary-time" className={styles.heading}>
+            {t('summaryTab.time')}
+          </h3>
+          <TimeChart moves={timed} onSelect={onJump} />
+        </section>
+      )}
       {game.openingName && (
         <section className={styles.section} aria-labelledby="summary-opening">
           <h3 id="summary-opening" className={styles.heading}>

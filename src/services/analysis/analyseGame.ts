@@ -22,6 +22,8 @@ import { winPct } from '../engine/uci';
 import { ALGORITHM_VERSION, CRITICAL_DROP_PCT, LEVEL_NODES, PASS2_MULTIPV } from '../engine/config';
 import { AbortError, type EngineService, type Priority } from '../engine/engineService';
 import { positionOf } from '../game/position';
+import { keyMoments, goodMoments } from './moments';
+import { moveTimes, parseTimeControl } from './time';
 import { gameAccuracy, gradeMove, moveAccuracy, forMover } from './grade';
 import { findOpening, loadBook, type OpeningInfo } from '../openings/openings';
 import { uuidV5 } from '../pgn/hash';
@@ -199,23 +201,31 @@ export async function saveAccuracy(game: Game, analysis: GameAnalysis, database:
 }
 
 /**
- * Everything computed from the saved evals, without the engine: grades, counts per side and
- * accuracy (A3). Run after every saved position, and again on old analyses when
- * ALGORITHM_VERSION goes up (spec 8.6).
+ * Everything computed from the saved evals, without the engine: grades, counts per side,
+ * accuracy (A3.1), key and good moments, and time per move from the clocks (A3.2). Run after
+ * every saved position, and again on old analyses when ALGORITHM_VERSION goes up (spec 8.6).
  */
 export function deriveAnalysis(
   analysis: GameAnalysis,
   line: TreeNode[],
   userColor: Color | null,
   bookPlies: ReadonlySet<number> = new Set(),
+  timeControl?: string,
 ): GameAnalysis {
+  const times = moveTimes(line, parseTimeControl(timeControl));
   const moves = buildMoves(
     analysis.positions,
     line,
     userColor,
     analysis.nodesPerPosition,
     bookPlies,
-  );
+  ).map((m) => {
+    const time = times[m.ply - 1];
+    return time
+      ? { ...m, timeSpentMs: time.spentMs, underTimePressure: time.underPressure }
+      : { ...m, timeSpentMs: undefined, underTimePressure: null };
+  });
+  const startColor = moverOf(line[0]!.fen);
   const counts = { white: zeroCounts(), black: zeroCounts() };
   for (const m of moves) {
     const side = counts[moverOf(line[m.ply - 1]!.fen)];
@@ -234,6 +244,8 @@ export function deriveAnalysis(
     counts,
     accuracyWhite: accuracy.white,
     accuracyBlack: accuracy.black,
+    keyMomentPlies: keyMoments(moves, startColor),
+    goodMomentPlies: goodMoments(moves, startColor),
     algorithmVersion: ALGORITHM_VERSION,
   };
 }
@@ -280,7 +292,10 @@ export async function analyseGame(options: AnalyseGameOptions): Promise<GameAnal
 
   const save = async (progress: Progress) => {
     analysis.lastAnalyzedPly = analysis.positions.length - 1;
-    Object.assign(analysis, deriveAnalysis(analysis, line, game.userColor, bookPlies));
+    Object.assign(
+      analysis,
+      deriveAnalysis(analysis, line, game.userColor, bookPlies, game.timeControl),
+    );
     analysis.updatedAt = now();
     await database.analyses.put(analysis);
     onProgress?.(progress, analysis);

@@ -42,5 +42,17 @@ export const SEARCH_TIMEOUT_MS = 120_000;
  * 4: A3.1, the engine's own move is graded best whatever the evals say (undone in 5).
  * 5: A3.1, graded like Lichess (owner's decision): by the win% drop only, Lichess's mate rules,
  *    missed win a mark on top of the grade.
+ * 6: A3.2, key moments, good moments and time per move.
  */
-export const ALGORITHM_VERSION = 5;
+export const ALGORITHM_VERSION = 6;
+
+/**
+ * Game summary thresholds (spec 6.5, 20; owner's choices for A3.2).
+ * Key moments: the user's own moves that cost the most, at most `keyMax`, each at least an
+ * inaccuracy's worth. Good moments: an only move, or a best / excellent move when the user's
+ * win% was below `difficultWinPct` (the same "difficult position" the profile uses in A6).
+ */
+export const MOMENTS = { keyMax: 5, keyMinDrop: 5, difficultWinPct: 20 } as const;
+
+/** In time pressure: under this share of the base time, but never under `minMs` (owner's choice). */
+export const TIME_PRESSURE = { fraction: 0.1, minMs: 30_000 } as const;

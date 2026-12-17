@@ -25,7 +25,13 @@ export async function regradeOld(database: ChessCoachDb = defaultDb): Promise<nu
     if (analysis.positions.length > line.length) continue;
     const opening = findOpening(line, book);
     await saveOpening(game, opening, database);
-    const graded = deriveAnalysis(analysis, line, game.userColor, opening.bookPlies);
+    const graded = deriveAnalysis(
+      analysis,
+      line,
+      game.userColor,
+      opening.bookPlies,
+      game.timeControl,
+    );
     await database.analyses.put(graded);
     await saveAccuracy(game, graded, database);
     done++;

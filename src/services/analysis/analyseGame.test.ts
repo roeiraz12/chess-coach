@@ -162,6 +162,31 @@ describe('grades (A3)', () => {
     expect(a.algorithmVersion).toBe(ALGORITHM_VERSION);
   });
 
+  it('finds key moments and time per move from the clocks (A3.2)', async () => {
+    const database = freshDb();
+    const clocked = game({
+      pgnOriginal:
+        '1. e4 {[%clk 0:02:58]} e5 {[%clk 0:02:57]} 2. Bc4 {[%clk 0:02:50]} Nc6 {[%clk 0:02:40]} ' +
+        '3. Qh5 {[%clk 0:02:45]} Nf6 {[%clk 0:00:20]} 4. Qxf7# {[%clk 0:02:44]} 1-0',
+      timeControl: '180',
+    });
+    const a = await analyseGame({ game: clocked, profile: 'fast', engine: fakeEngine(), database });
+    // The user (Black) lost the game with 3...Nf6: their key moment.
+    expect(a.keyMomentPlies).toEqual([6]);
+    expect(a.goodMomentPlies).toEqual([]);
+    // 3...Nf6 took 2:20 (from 2:40 to 0:20); Black was not yet in time pressure before it.
+    expect(a.moves[5]).toMatchObject({ timeSpentMs: 140_000, underTimePressure: false });
+    expect(a.moves[0]?.timeSpentMs).toBe(2000);
+    // Without clocks: no time, and "no clock" is null, not false.
+    const plain = await analyseGame({
+      game: game(),
+      profile: 'fast',
+      engine: fakeEngine(),
+      database: freshDb(),
+    });
+    expect(plain.moves[5]).toMatchObject({ timeSpentMs: undefined, underTimePressure: null });
+  });
+
   it('grades known opening moves as book and names the opening on the game', async () => {
     const database = freshDb();
     await database.games.add(game());

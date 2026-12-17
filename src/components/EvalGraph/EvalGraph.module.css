@@ -27,3 +27,10 @@
   stroke-width: 3;
   vector-effect: non-scaling-stroke;
 }
+
+/* A key moment of the user's (A3.2): a warm tick along the top edge, the mistake scale's orange. */
+.mark {
+  stroke: #e0711a;
+  stroke-width: 4;
+  vector-effect: non-scaling-stroke;
+}

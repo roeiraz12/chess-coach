@@ -9,13 +9,15 @@ const H = 100;
  * The game's evaluation over time (spec 6.1), drawn by hand in SVG. Like the eval bar: the light
  * area is White's win%, growing from the user's side (bottom when the user plays White).
  * Time runs left to right, like the board (SVG coordinates do not follow the page's RTL).
- * Tap or drag on it to jump to a move.
+ * Tap or drag on it to jump to a move. The user's key moments (A3.2) are short warm ticks
+ * along the top edge.
  */
 export function EvalGraph({
   winPcts,
   ply,
   orientation,
   onSelect,
+  marks = [],
 }: {
   /** White's win% for every main-line ply (index = ply, 0 = the start); undefined = not yet. */
   winPcts: (number | undefined)[];
@@ -23,6 +25,8 @@ export function EvalGraph({
   ply: number | undefined;
   orientation: 'white' | 'black';
   onSelect: (ply: number) => void;
+  /** Plies to mark: the user's key moments. */
+  marks?: number[];
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const dragging = useRef(false);
@@ -65,6 +69,17 @@ export function EvalGraph({
     >
       <polygon className={styles.white} points={area} />
       <line className={styles.middle} x1={0} y1={H / 2} x2={last} y2={H / 2} />
+      {marks.map((p) => (
+        <line
+          key={p}
+          className={styles.mark}
+          x1={p}
+          y1={0}
+          x2={p}
+          y2={16}
+          data-testid="graph-mark"
+        />
+      ))}
       {ply !== undefined && (
         <line
           className={styles.cursor}

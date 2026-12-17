@@ -214,6 +214,8 @@
   "game.tab.moves": "מסעים",
   "game.tab.summary": "סיכום",
   "summaryTab.opening": "פתיחה",
+  "summaryTab.keyMoments": "רגעי מפתח",
+  "summaryTab.goodMoments": "רגעים טובים",
   "summaryTab.bookExit": "יציאה מהספר:",
   "game.graphCaption": "מי מוביל לאורך המשחק · בהיר = לבן, כהה = שחור",
   "analysis.summary": "סיכום"

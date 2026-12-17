@@ -2,27 +2,65 @@ import type { Game, GameAnalysis, MoveNotation } from '../../model/types';
 import type { TreeNode } from '../../services/pgn/tree';
 import { moveLabel } from '../../services/pgn/notation';
 import { turnOf } from '../../services/game/position';
-import { t } from '../../i18n/t';
+import { dropOf } from '../../services/analysis/moments';
+import { t, type StringKey } from '../../i18n/t';
 import { ChessToken } from '../ChessToken';
+import { GradeBadge } from '../GradeBadge/GradeBadge';
+import { badgeOf } from '../GradeBadge/badges';
 import { Scoreboard } from '../Summary/Scoreboard';
 import styles from './SummaryTab.module.css';
 
 /**
- * The "summary" tab beside "moves" (spec 6.5, A3.2): the scoreboard, the opening, and (next)
- * key moments, good moments and the time chart. It takes the move list's place.
+ * The "summary" tab beside "moves" (spec 6.5, A3.2): the scoreboard, the user's key moments
+ * and good moments, the opening, and the time chart. It takes the move list's place.
+ * A moment is a button: it jumps to the position before that move.
  */
 export function SummaryTab({
   analysis,
   game,
   line,
   notation,
+  onJump,
 }: {
   analysis: GameAnalysis;
   game: Game;
   line: TreeNode[];
   notation: MoveNotation;
+  onJump: (ply: number) => void;
 }) {
   const exit = game.bookExitPly === undefined ? undefined : line[game.bookExitPly];
+
+  const moments = (id: string, title: StringKey, plies: number[], withDrop: boolean) =>
+    plies.length > 0 && (
+      <section className={styles.section} aria-labelledby={id}>
+        <h3 id={id} className={styles.heading}>
+          {t(title)}
+        </h3>
+        <ul className={styles.moments}>
+          {plies.map((ply) => {
+            const move = analysis.moves[ply - 1];
+            const node = line[ply];
+            const kind = badgeOf(move);
+            if (!move || !node) return null;
+            const drop = dropOf(move, turnOf(line[ply - 1]!.fen));
+            return (
+              <li key={ply}>
+                <button type="button" className={styles.moment} onClick={() => onJump(ply)}>
+                  {kind && <GradeBadge kind={kind} />}
+                  <ChessToken>{moveLabel(node, notation)}</ChessToken>
+                  {withDrop && (
+                    <span className={styles.drop}>
+                      <ChessToken>{`−${Math.round(drop)}%`}</ChessToken>
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    );
+
   return (
     <div className={styles.tab}>
       <Scoreboard
@@ -30,6 +68,8 @@ export function SummaryTab({
         userColor={game.userColor}
         startColor={turnOf(line[0]!.fen)}
       />
+      {moments('summary-key', 'summaryTab.keyMoments', analysis.keyMomentPlies, true)}
+      {moments('summary-good', 'summaryTab.goodMoments', analysis.goodMomentPlies, false)}
       {game.openingName && (
         <section className={styles.section} aria-labelledby="summary-opening">
           <h3 id="summary-opening" className={styles.heading}>

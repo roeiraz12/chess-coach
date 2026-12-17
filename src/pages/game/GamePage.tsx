@@ -273,7 +273,19 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
         </div>
       )}
       {showSummaryTab ? (
-        <SummaryTab analysis={analysis.complete!} game={game} line={line} notation={notation} />
+        <SummaryTab
+          analysis={analysis.complete!}
+          game={game}
+          line={line}
+          notation={notation}
+          onJump={(p) => {
+            // To the position before the moment, in the move list: before a mistake of the
+            // user's, "what was better?" waits there.
+            dispatch({ type: 'goto', id: line[p - 1]!.id });
+            setTab('moves');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
       ) : (
         <MoveList
           tree={tree}
@@ -292,6 +304,7 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
             winPcts={winPcts}
             ply={ply}
             orientation={orientation}
+            marks={analysis.complete?.keyMomentPlies}
             onSelect={(p) => {
               const target = line[p];
               if (target) dispatch({ type: 'goto', id: target.id });

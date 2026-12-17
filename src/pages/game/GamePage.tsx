@@ -32,6 +32,8 @@ import { mainline, type GameTree, type TreeNode } from '../../services/pgn/tree'
 import { t, type StringKey } from '../../i18n/t';
 import type { AnalysisProfile, Color, Game } from '../../model/types';
 import { useGameAnalysis } from './useGameAnalysis';
+import { useMoveSound } from '../../hooks/useMoveSound';
+import { kingMarksOf } from '../../components/Board/kingMarks';
 import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
 import styles from './GamePage.module.css';
@@ -114,6 +116,10 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   useKeyboard(dispatch);
 
   const node = currentNode(nav);
+  // Sounds on one step forward, and king marks at the end of a decided game (ADR-0012).
+  useMoveSound(node, profile?.settings.sounds ?? true);
+  const atEnd = nav.cursor === line[line.length - 1]!.id;
+  const kings = atEnd ? kingMarksOf(node.fen, game.result) : undefined;
   const next = nextNode(nav);
   const inFree = nav.free?.nodes.some((n) => n.id === nav.cursor) ?? false;
   const path = pathToCursor(nav);
@@ -207,6 +213,7 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           nextMoveBad={offered !== undefined || atMistakeStart}
           bestMove={offered ? undefined : bestMove}
           badge={gradeAt(ply)}
+          kings={kings}
           onMove={(from, to) => dispatch({ type: 'move', from, to })}
         />
       </div>

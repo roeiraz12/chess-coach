@@ -7,6 +7,8 @@ import '@lichess-org/chessground/assets/chessground.base.css';
 import '@lichess-org/chessground/assets/chessground.brown.css';
 import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import { badgeSvg, type BadgeKind } from '../GradeBadge/badges';
+import { t } from '../../i18n/t';
+import { KING_LABEL, kingMarkSvg, kingSquares, type KingMarks } from './kingMarks';
 import styles from './Board.module.css';
 
 export interface BoardProps {
@@ -25,6 +27,8 @@ export interface BoardProps {
   bestMove?: string;
   /** The grade of the move that led here: a badge in the corner of its square (lesson 11). */
   badge?: BadgeKind;
+  /** The end of a decided game: a mark in the corner of each king's square. */
+  kings?: KingMarks;
   onMove: (from: string, to: string) => void;
 }
 
@@ -68,6 +72,9 @@ export function Board(props: BoardProps) {
     bestMove,
     badge,
   } = props;
+  // Primitives, so a new `kings` object with the same marks does not reset the board.
+  const whiteKing = props.kings?.white;
+  const blackKing = props.kings?.black;
   useEffect(() => {
     const squares = (uci: string) => [uci.slice(0, 2), uci.slice(2, 4)] as [Key, Key];
     const arrow = (uci: string, brush: string): DrawShape => {
@@ -85,6 +92,19 @@ export function Board(props: BoardProps) {
       const html = `<g transform="translate(58 2) scale(0.4)">${badgeSvg(badge)}</g>`;
       shapes.push({ orig: squares(lastMove)[1], customSvg: { html } });
     }
+    if (whiteKing || blackKing) {
+      // Top-left, so it never hides the grade badge (top-right) on the same square.
+      const at = kingSquares(fen);
+      const marks: KingMarks = { white: whiteKing, black: blackKing };
+      for (const color of ['white', 'black'] as const) {
+        const mark = marks[color];
+        const sq = at[color];
+        if (!mark || !sq) continue;
+        const svg = kingMarkSvg(mark, t(KING_LABEL[mark]));
+        const html = `<g transform="translate(2 2) scale(0.4)">${svg}</g>`;
+        shapes.push({ orig: sq as Key, customSvg: { html } });
+      }
+    }
     ground.current?.set({
       fen,
       orientation,
@@ -94,7 +114,20 @@ export function Board(props: BoardProps) {
       movable: { color: turnColor, dests },
       drawable: { autoShapes: shapes },
     });
-  }, [fen, orientation, turnColor, check, dests, lastMove, nextMove, nextMoveBad, bestMove, badge]);
+  }, [
+    fen,
+    orientation,
+    turnColor,
+    check,
+    dests,
+    lastMove,
+    nextMove,
+    nextMoveBad,
+    bestMove,
+    badge,
+    whiteKing,
+    blackKing,
+  ]);
 
   return (
     <div className={styles.wrap} dir="ltr">

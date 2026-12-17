@@ -304,7 +304,10 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
             winPcts={winPcts}
             ply={ply}
             orientation={orientation}
-            marks={analysis.complete?.keyMomentPlies}
+            marks={analysis.complete?.keyMomentPlies.flatMap((p) => {
+              const kind = badgeOf(analysis.moveAt(p));
+              return kind ? [{ ply: p, kind }] : [];
+            })}
             onSelect={(p) => {
               const target = line[p];
               if (target) dispatch({ type: 'goto', id: target.id });

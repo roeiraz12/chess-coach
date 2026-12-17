@@ -6,7 +6,7 @@ import { dropOf } from '../../services/analysis/moments';
 import { t, type StringKey } from '../../i18n/t';
 import { ChessToken } from '../ChessToken';
 import { GradeBadge } from '../GradeBadge/GradeBadge';
-import { badgeOf } from '../GradeBadge/badges';
+import { BADGE_LABEL, badgeOf } from '../GradeBadge/badges';
 import { Scoreboard } from '../Summary/Scoreboard';
 import { TimeChart } from '../TimeChart/TimeChart';
 import styles from './SummaryTab.module.css';
@@ -36,13 +36,20 @@ export function SummaryTab({
     (m) => m.timeSpentMs !== undefined && turnOf(line[m.ply - 1]!.fen) === game.userColor,
   );
 
+  // A table (owner's choice): the move at the right, its grade in the middle, and for key
+  // moments how much win% it cost at the left. Every row is a button.
   const moments = (id: string, title: StringKey, plies: number[], withDrop: boolean) =>
     plies.length > 0 && (
       <section className={styles.section} aria-labelledby={id}>
         <h3 id={id} className={styles.heading}>
           {t(title)}
         </h3>
-        <ul className={styles.moments}>
+        <div className={styles.moments} data-drop={withDrop}>
+          <div className={styles.momentsHead} aria-hidden="true">
+            <span>{t('summaryTab.move')}</span>
+            <span>{t('summaryTab.grade')}</span>
+            {withDrop && <span>{t('summaryTab.winChange')}</span>}
+          </div>
           {plies.map((ply) => {
             const move = analysis.moves[ply - 1];
             const node = line[ply];
@@ -50,20 +57,23 @@ export function SummaryTab({
             if (!move || !node) return null;
             const drop = dropOf(move, turnOf(line[ply - 1]!.fen));
             return (
-              <li key={ply}>
-                <button type="button" className={styles.moment} onClick={() => onJump(ply)}>
-                  {kind && <GradeBadge kind={kind} />}
+              <button key={ply} type="button" className={styles.moment} onClick={() => onJump(ply)}>
+                <span className={styles.move}>
                   <ChessToken>{moveLabel(node, notation)}</ChessToken>
-                  {withDrop && (
-                    <span className={styles.drop}>
-                      <ChessToken>{`−${Math.round(drop)}%`}</ChessToken>
-                    </span>
-                  )}
-                </button>
-              </li>
+                </span>
+                <span className={styles.grade}>
+                  {kind && <GradeBadge kind={kind} />}
+                  {kind && t(BADGE_LABEL[kind])}
+                </span>
+                {withDrop && (
+                  <span className={styles.drop}>
+                    <ChessToken>{`−${Math.round(drop)}%`}</ChessToken>
+                  </span>
+                )}
+              </button>
             );
           })}
-        </ul>
+        </div>
       </section>
     );
 
@@ -81,7 +91,11 @@ export function SummaryTab({
           <h3 id="summary-time" className={styles.heading}>
             {t('summaryTab.time')}
           </h3>
-          <TimeChart moves={timed} onSelect={onJump} />
+          <TimeChart
+            moves={timed}
+            labelOf={(ply) => moveLabel(line[ply]!, notation)}
+            onJump={onJump}
+          />
         </section>
       )}
       {game.openingName && (

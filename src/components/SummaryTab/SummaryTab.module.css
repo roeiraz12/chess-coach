@@ -33,20 +33,38 @@
 }
 
 .moments {
-  margin: 0;
-  padding: 0;
-  list-style: none;
   display: grid;
   gap: var(--space-1);
+  /* Columns, right to left: the move · its grade · win% change (key moments only). */
+  --moment-columns: 6.5rem 1fr;
+}
+
+.moments[data-drop='true'] {
+  --moment-columns: 6.5rem 1fr 5.5rem;
+}
+
+.momentsHead,
+.moment {
+  display: grid;
+  grid-template-columns: var(--moment-columns);
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+}
+
+.momentsHead {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.momentsHead > :last-child {
+  text-align: end;
 }
 
 .moment {
   inline-size: 100%;
   min-block-size: var(--touch-target);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-3);
   border: 0;
   border-radius: 8px;
   background: var(--color-bg);
@@ -55,12 +73,25 @@
   text-align: start;
 }
 
-.moment svg {
+.move {
+  white-space: nowrap;
+}
+
+.grade {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.grade svg {
   margin: 0;
+  font-size: 1.0625rem; /* the badge is 1.25em */
 }
 
 .drop {
-  margin-inline-start: auto;
+  text-align: end;
   color: var(--color-text-muted);
   font-size: 0.9375rem;
   font-variant-numeric: tabular-nums;

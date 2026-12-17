@@ -28,9 +28,22 @@
   vector-effect: non-scaling-stroke;
 }
 
-/* A key moment of the user's (A3.2): a warm tick along the top edge, the mistake scale's orange. */
+/* Room above the graph for the badges that sit on its top edge. */
+.wrap {
+  position: relative;
+  margin-block-start: 10px;
+}
+
+/* A key moment of the user's (A3.2): its badge, centred on the graph's top edge. */
 .mark {
-  stroke: #e0711a;
-  stroke-width: 4;
-  vector-effect: non-scaling-stroke;
+  position: absolute;
+  inset-block-start: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none; /* taps go to the graph */
+  line-height: 0;
+}
+
+.mark svg {
+  margin: 0;
+  font-size: 0.875rem; /* the badge is 1.25em: about 18px */
 }

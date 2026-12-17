@@ -35,6 +35,16 @@
   background: color-mix(in srgb, var(--color-primary) 55%, var(--color-surface));
 }
 
+/* The selected bar: outlined, the others a little faded. */
+.chart:has([aria-current='true']) .slot:not([aria-current='true']) .bar {
+  opacity: 0.45;
+}
+
+.slot[aria-current='true'] .bar {
+  outline: 2px solid var(--color-text);
+  outline-offset: 1px;
+}
+
 /* Time pressure: the amber of the inaccuracy badge. */
 .bar[data-pressure='true'] {
   background: #d39b12;
@@ -54,4 +64,35 @@
   block-size: 12px;
   border-radius: 2px;
   background: #d39b12;
+}
+
+.chosen {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--touch-target);
+}
+
+.chosenText {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  font-size: 0.9375rem;
+}
+
+.chosenText svg {
+  margin: 0;
+}
+
+.go {
+  flex: none;
+  min-block-size: var(--touch-target);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: 600;
 }

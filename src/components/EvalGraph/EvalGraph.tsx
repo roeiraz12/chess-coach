@@ -1,5 +1,8 @@
 import { useRef } from 'react';
 import { t } from '../../i18n/t';
+import { GradeBadge } from '../GradeBadge/GradeBadge';
+import { GraphEnds } from '../GraphEnds/GraphEnds';
+import type { BadgeKind } from '../GradeBadge/badges';
 import styles from './EvalGraph.module.css';
 
 /** The graph's own coordinates: one unit per ply across, 0–100 (win%) down. */
@@ -9,8 +12,8 @@ const H = 100;
  * The game's evaluation over time (spec 6.1), drawn by hand in SVG. Like the eval bar: the light
  * area is White's win%, growing from the user's side (bottom when the user plays White).
  * Time runs left to right, like the board (SVG coordinates do not follow the page's RTL).
- * Tap or drag on it to jump to a move. The user's key moments (A3.2) are short warm ticks
- * along the top edge.
+ * Tap or drag on it to jump to a move. The user's key moments (A3.2) are their grade badges,
+ * sitting on the graph's top edge (owner's feedback: an icon on the border line).
  */
 export function EvalGraph({
   winPcts,
@@ -25,8 +28,8 @@ export function EvalGraph({
   ply: number | undefined;
   orientation: 'white' | 'black';
   onSelect: (ply: number) => void;
-  /** Plies to mark: the user's key moments. */
-  marks?: number[];
+  /** Moves to mark on the top edge: the user's key moments, with their badges. */
+  marks?: { ply: number; kind: BadgeKind }[];
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const dragging = useRef(false);
@@ -49,47 +52,51 @@ export function EvalGraph({
   }
 
   return (
-    <svg
-      ref={svg}
-      className={styles.graph}
-      viewBox={`0 0 ${last} ${H}`}
-      preserveAspectRatio="none"
-      role="img"
-      aria-label={t('analysis.graph')}
-      onPointerDown={(e) => {
-        dragging.current = true;
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-        select(e.clientX);
-      }}
-      onPointerMove={(e) => {
-        if (dragging.current) select(e.clientX);
-      }}
-      onPointerUp={() => (dragging.current = false)}
-      onPointerCancel={() => (dragging.current = false)}
-    >
-      <polygon className={styles.white} points={area} />
-      <line className={styles.middle} x1={0} y1={H / 2} x2={last} y2={H / 2} />
-      {marks.map((p) => (
-        <line
-          key={p}
+    // The graph runs left to right like the board; the badges are placed on the same axis.
+    <div className={styles.wrap} dir="ltr">
+      <svg
+        ref={svg}
+        className={styles.graph}
+        viewBox={`0 0 ${last} ${H}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={t('analysis.graph')}
+        onPointerDown={(e) => {
+          dragging.current = true;
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+          select(e.clientX);
+        }}
+        onPointerMove={(e) => {
+          if (dragging.current) select(e.clientX);
+        }}
+        onPointerUp={() => (dragging.current = false)}
+        onPointerCancel={() => (dragging.current = false)}
+      >
+        <polygon className={styles.white} points={area} />
+        <line className={styles.middle} x1={0} y1={H / 2} x2={last} y2={H / 2} />
+        {ply !== undefined && (
+          <line
+            className={styles.cursor}
+            x1={ply}
+            y1={0}
+            x2={ply}
+            y2={H}
+            data-testid="graph-cursor"
+          />
+        )}
+      </svg>
+      {marks.map((m) => (
+        <span
+          key={m.ply}
           className={styles.mark}
-          x1={p}
-          y1={0}
-          x2={p}
-          y2={16}
+          style={{ insetInlineStart: `${(100 * m.ply) / last}%` }}
           data-testid="graph-mark"
-        />
+          aria-hidden="true"
+        >
+          <GradeBadge kind={m.kind} />
+        </span>
       ))}
-      {ply !== undefined && (
-        <line
-          className={styles.cursor}
-          x1={ply}
-          y1={0}
-          x2={ply}
-          y2={H}
-          data-testid="graph-cursor"
-        />
-      )}
-    </svg>
+      <GraphEnds />
+    </div>
   );
 }

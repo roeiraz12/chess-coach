@@ -196,4 +196,19 @@ describe('game screen', () => {
     await userEvent.click(screen.getByRole('button', { name: /h5/ })); // before the mistake
     expect(screen.queryByRole('region', { name: 'מה עדיף?' })).toBeNull();
   });
+
+  it('opens the "summary" tab from the window, with the opening, and goes back by tap', async () => {
+    await openScholar(['g7g6', 'h5f3']);
+    const summary = await screen.findByRole('dialog', { name: 'סיכום המשחק' });
+    expect(screen.getByRole('tab', { name: 'מסעים' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(within(summary).getByRole('button', { name: 'לסיכום המלא' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'סיכום' })).toHaveAttribute('aria-selected', 'true');
+    const opening = await screen.findByRole('region', { name: 'פתיחה' });
+    expect(opening).toHaveTextContent(/Bishop's Opening/);
+    expect(opening).toHaveTextContent(/יציאה מהספר:.*3\.\.\. ♘f6/);
+    expect(screen.queryByRole('button', { name: /e4/ })).toBeNull(); // the move list is hidden
+    await userEvent.click(screen.getByRole('tab', { name: 'מסעים' }));
+    expect(screen.getByRole('button', { name: /e4/ })).toBeInTheDocument();
+  });
 });

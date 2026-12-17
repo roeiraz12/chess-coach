@@ -21,3 +21,7 @@ export function clockText(ms: number): string {
   const sec = String(total % 60).padStart(2, '0');
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 }
+
+/** "12. Nf3" or "12... Nf3": a move as it is written in the list, number first. */
+export const moveLabel = (node: { moveNumber: string; san: string }, notation: MoveNotation) =>
+  `${node.moveNumber} ${displaySan(node.san, notation)}`;

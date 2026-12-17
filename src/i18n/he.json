@@ -209,6 +209,12 @@
   "gameSummary.accuracy": "דיוק",
   "gameSummary.close": "סגירה",
   "gameSummary.allGrades": "כל הדירוגים",
+  "gameSummary.full": "לסיכום המלא",
+  "game.tabs": "תצוגה",
+  "game.tab.moves": "מסעים",
+  "game.tab.summary": "סיכום",
+  "summaryTab.opening": "פתיחה",
+  "summaryTab.bookExit": "יציאה מהספר:",
   "game.graphCaption": "מי מוביל לאורך המשחק · בהיר = לבן, כהה = שחור",
   "analysis.summary": "סיכום"
 }

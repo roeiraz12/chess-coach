@@ -8,6 +8,7 @@ import { ChessToken } from '../../components/ChessToken';
 import { MoveList } from '../../components/MoveList/MoveList';
 import { badgeOf } from '../../components/GradeBadge/badges';
 import { Summary } from '../../components/Summary/Summary';
+import { SummaryTab } from '../../components/SummaryTab/SummaryTab';
 import { BetterCard, type BetterMove } from '../../components/BetterCard/BetterCard';
 import { NavRow, type NavCommand } from '../../components/NavRow/NavRow';
 import { EvalBar } from '../../components/EvalBar/EvalBar';
@@ -100,6 +101,10 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   // an analysed game, or when the analysis finishes. Closing it is remembered per level.
   const [summaryClosedFor, setSummaryClosedFor] = useState<AnalysisProfile | null>(null);
   const summaryOpen = analysis.complete !== undefined && summaryClosedFor !== level;
+  // "moves" or "summary" under the board (A3.2): tabs by tap only (owner's choice), and only
+  // once the chosen level is done.
+  const [tab, setTab] = useState<'moves' | 'summary'>('moves');
+  const showSummaryTab = tab === 'summary' && analysis.complete !== undefined;
   // Plies of the main line by node id: the analysis covers the main line only.
   const line = mainline(tree);
   const mainPly = new Map(line.map((n, i) => [n.id, i]));
@@ -251,14 +256,34 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           </button>
         )
       )}
-      <MoveList
-        tree={tree}
-        free={nav.free}
-        cursor={nav.cursor}
-        notation={notation}
-        onSelect={(id) => dispatch({ type: 'goto', id })}
-        badgeOf={(id) => gradeAt(mainPly.get(id))}
-      />
+      {analysis.complete && (
+        <div className={styles.tabs} role="tablist" aria-label={t('game.tabs')}>
+          {(['moves', 'summary'] as const).map((name) => (
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              className={styles.tab}
+              aria-selected={tab === name}
+              onClick={() => setTab(name)}
+            >
+              {t(`game.tab.${name}`)}
+            </button>
+          ))}
+        </div>
+      )}
+      {showSummaryTab ? (
+        <SummaryTab analysis={analysis.complete!} game={game} line={line} notation={notation} />
+      ) : (
+        <MoveList
+          tree={tree}
+          free={nav.free}
+          cursor={nav.cursor}
+          notation={notation}
+          onSelect={(id) => dispatch({ type: 'goto', id })}
+          badgeOf={(id) => gradeAt(mainPly.get(id))}
+        />
+      )}
       {/* Under the moves (A2.3); only once the engine has said something. */}
       {anyEval && (
         <figure className={styles.graphBox}>
@@ -280,6 +305,10 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           userColor={game.userColor}
           startColor={turnOf(line[0]!.fen)}
           onClose={() => setSummaryClosedFor(level)}
+          onFull={() => {
+            setSummaryClosedFor(level);
+            setTab('summary');
+          }}
         />
       )}
     </section>

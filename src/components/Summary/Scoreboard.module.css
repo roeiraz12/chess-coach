@@ -1,0 +1,53 @@
+/* A scoreboard: the user on the start side, the measure in the middle, the opponent. */
+.board {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0 var(--space-2);
+  text-align: center;
+}
+
+.board thead th {
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  padding-block-end: var(--space-1);
+  border-block-end: 2px solid var(--color-border);
+}
+
+.board td {
+  inline-size: 30%;
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.board tbody th {
+  font-weight: 400;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.board tbody th svg {
+  display: block;
+  margin: 0 auto 2px;
+  font-size: 1.75rem; /* the badge is 1.25em */
+}
+
+.accuracy td {
+  font-size: 2.25rem;
+}
+
+.accuracy th {
+  font-size: var(--font-size-body);
+}
+
+.kind {
+  display: block;
+}
+
+.more th[scope='colgroup'] {
+  padding-block: var(--space-3) var(--space-1);
+  border-block-start: 2px solid var(--color-border);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}

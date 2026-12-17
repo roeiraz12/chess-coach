@@ -43,8 +43,9 @@ export const SEARCH_TIMEOUT_MS = 120_000;
  * 5: A3.1, graded like Lichess (owner's decision): by the win% drop only, Lichess's mate rules,
  *    missed win a mark on top of the grade.
  * 6: A3.2, key moments, good moments and time per move.
+ * 7: "best" (★) only for the engine's own move; a near-equal move is "excellent".
  */
-export const ALGORITHM_VERSION = 6;
+export const ALGORITHM_VERSION = 7;
 
 /**
  * Game summary thresholds (spec 6.5, 20; owner's choices for A3.2).

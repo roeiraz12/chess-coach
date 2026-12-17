@@ -155,7 +155,8 @@ describe('grades (A3)', () => {
     const a = await analyseGame({ game: game(), profile: 'fast', engine: fakeEngine(), database });
     // 3...Nf6 (ply 6) lets White mate: a blunder by Black. The mate itself costs White nothing.
     expect(a.moves[5]).toMatchObject({ ply: 6, classification: 'blunder', isUserMove: true });
-    expect(a.moves[6]?.classification).toBe('best');
+    // The mate costs nothing; the fake engine's move is always a2a3, so it is "excellent", not ★.
+    expect(a.moves[6]?.classification).toBe('excellent');
     expect(a.counts.black).toEqual({ blunders: 1, mistakes: 0, inaccuracies: 0, missedWins: 0 });
     expect(a.counts.white.blunders).toBe(0);
     expect(a.accuracyWhite).toBeGreaterThan(a.accuracyBlack!);

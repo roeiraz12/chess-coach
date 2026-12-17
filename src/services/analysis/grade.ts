@@ -18,8 +18,7 @@ export const GRADE = {
   inaccuracy: 5,
   mistake: 10,
   blunder: 15,
-  /** Below the inaccuracy line: the best move, or nearly as good. */
-  best: 1,
+  /** Below the inaccuracy line: nearly as good as the engine's move (which alone is "best"). */
   excellent: 2.5,
   /** Missed win (a mark, not a grade): the mover was winning, at least this, and is not any more. */
   winning: 80,
@@ -139,9 +138,10 @@ export function gradeMove(input: GradeInput): Grade {
     isMissedWin,
     drop,
   });
-  // No error: how close to the best move it was.
+  // No error: how close to the best move it was. ★ only for the engine's own move, the one its
+  // arrow shows (owner's feedback: a different move with ★ next to the arrow confused).
   const fine = () => {
-    if (input.playedUci === input.before.bestUci || drop < GRADE.best) return grade('best');
+    if (input.playedUci === input.before.bestUci) return grade('best');
     if (drop < GRADE.excellent) return grade('excellent');
     return grade('good');
   };

@@ -25,3 +25,6 @@ playwright-report/
 .DS_Store
 Thumbs.db
 .claude/settings.local.json
+
+# Agent worktrees (Claude Code): temporary copies of the repo
+.claude/worktrees/

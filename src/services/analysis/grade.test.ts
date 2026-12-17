@@ -98,7 +98,9 @@ const grade = (before: number, after: number, extra: { played?: string; book?: b
 describe('move grades', () => {
   it('grades by how much of the mover’s win% the move gave away', () => {
     expect(grade(50, 50, { played: 'e2e4' }).classification).toBe('best');
-    expect(grade(50, 49.5).classification).toBe('best');
+    // ★ only for the engine's own move: a near-equal other move is excellent.
+    expect(grade(50, 49.5).classification).toBe('excellent');
+    expect(grade(50, 50).classification).toBe('excellent');
     expect(grade(50, 48).classification).toBe('excellent');
     expect(grade(50, 46).classification).toBe('good');
     expect(grade(50, 50 - GRADE.inaccuracy).classification).toBe('inaccuracy');
@@ -186,6 +188,6 @@ describe('mate rules (as Lichess describes them)', () => {
     expect(g(at(mate(-2)), at(mate(-1)))).not.toMatch(/inaccuracy|mistake|blunder/);
     expect(g(at(mate(-5)), at(cp(-900)))).not.toMatch(/inaccuracy|mistake|blunder/);
     // A mate on the board: the stored win% says who won.
-    expect(g(at(mate(1)), at(mate(0), 100))).toBe('best');
+    expect(g(at(mate(1)), at(mate(0), 100))).not.toMatch(/inaccuracy|mistake|blunder/);
   });
 });

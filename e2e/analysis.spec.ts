@@ -50,8 +50,12 @@ test('analyses a game with the real engine, resumes after a reload, then shows t
   // Done in front of the user: the summary pops up; a tap on "close" closes it.
   const summary = page.getByRole('dialog', { name: 'סיכום המשחק' });
   await expect(summary).toBeVisible({ timeout: 120_000 });
-  await summary.getByRole('button', { name: 'סגירה' }).click();
+  // "Full summary" opens the summary tab (A3.2), with the opening; back to the moves by tap.
+  await summary.getByRole('button', { name: 'לסיכום המלא' }).click();
   await expect(summary).toBeHidden();
+  await expect(page.getByRole('tab', { name: 'סיכום' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('region', { name: 'פתיחה' })).toBeVisible();
+  await page.getByRole('tab', { name: 'מסעים' }).click();
   await expect(page.getByRole('img', { name: 'גרף הערכה' })).toBeVisible();
   await expect(page.locator('[data-grade]').first()).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: /הבא/ }).click();

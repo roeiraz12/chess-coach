@@ -6,8 +6,8 @@ import { ChessToken } from '../ChessToken';
 import styles from './LevelRow.module.css';
 
 /**
- * The analysis level row under the board (lesson 15):
- * ▼ simpler · level and eval (or progress) · deeper ▲. An arrow is off at the end of the scale.
+ * The analysis level row under the board (lesson 15), right to left (owner's feedback, A3.1):
+ * deeper ▲ · level and eval (or progress) · simpler ▼. An arrow is off at the end of the scale.
  * The middle is a button: it stops a running analysis and resumes a stopped one. Once the game
  * is analysed it shows the eval and opens the game's summary again (A3).
  */
@@ -66,11 +66,11 @@ export function LevelRow({
       <button
         type="button"
         className={styles.arrow}
-        disabled={!simpler || run.kind === 'unsupported'}
-        onClick={() => simpler && onLevel(simpler)}
+        disabled={!deeper || run.kind === 'unsupported'}
+        onClick={() => deeper && onLevel(deeper)}
       >
-        <span aria-hidden="true">▼</span>
-        <span className={styles.label}>{t('analysis.simpler')}</span>
+        <span aria-hidden="true">▲</span>
+        <span className={styles.label}>{t('analysis.deeper')}</span>
       </button>
       <button type="button" className={styles.middle} disabled={!action} onClick={action}>
         <span className={styles.level}>
@@ -95,11 +95,11 @@ export function LevelRow({
       <button
         type="button"
         className={styles.arrow}
-        disabled={!deeper || run.kind === 'unsupported'}
-        onClick={() => deeper && onLevel(deeper)}
+        disabled={!simpler || run.kind === 'unsupported'}
+        onClick={() => simpler && onLevel(simpler)}
       >
-        <span aria-hidden="true">▲</span>
-        <span className={styles.label}>{t('analysis.deeper')}</span>
+        <span aria-hidden="true">▼</span>
+        <span className={styles.label}>{t('analysis.simpler')}</span>
       </button>
     </div>
   );

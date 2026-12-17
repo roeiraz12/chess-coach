@@ -158,7 +158,11 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
         (nav.free?.engine === true && nav.free.fromId === betterFrom.id && inFree)
       : false;
   const shownMistake = showing ? mistakeAt(mainPly.get(betterLine!.mistakeId)) : undefined;
-  const offered = !nav.free ? mistakeAt(ply) : undefined;
+  // Offered before the mistake (owner's feedback): standing where the user is about to go wrong.
+  const offered = !showing && !nav.free && ply !== undefined ? mistakeAt(ply + 1) : undefined;
+  // Before the tap the mistake is a red arrow and the better move stays hidden (lesson 12:
+  // do not give the answer away); after it, both arrows, until the line is played.
+  const atMistakeStart = showing && betterLine?.shown === 0 && !nav.free;
 
   function showBetter(mistakeId: string, shown: number, ucis: string[]) {
     const fromId = line[mainPly.get(mistakeId)! - 1]!.id;
@@ -195,7 +199,8 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           dests={dests}
           lastMove={node.uci || undefined}
           nextMove={nextMove}
-          bestMove={bestMove}
+          nextMoveBad={offered !== undefined || atMistakeStart}
+          bestMove={offered ? undefined : bestMove}
           badge={gradeAt(ply)}
           onMove={(from, to) => dispatch({ type: 'move', from, to })}
         />
@@ -230,7 +235,11 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           onBack={() => backFromBetter(betterLine.mistakeId)}
         />
       ) : offered ? (
-        <BetterCard {...offered} mode="offer" onShow={() => showBetter(nav.cursor, 0, [])} />
+        <BetterCard
+          {...offered}
+          mode="offer"
+          onShow={() => showBetter(line[ply! + 1]!.id, 0, [])}
+        />
       ) : (
         nav.free && (
           <button

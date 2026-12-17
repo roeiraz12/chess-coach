@@ -164,7 +164,7 @@
   "better.played": "שיחקת",
   "better.show": "הראה מסע טוב יותר",
   "better.best": "עדיף:",
-  "better.next": "המסע הבא ▶ ({done}/{total})",
+  "better.next": "המסע הבא ◀ ({done}/{total})",
   "better.end": "סוף הקו",
   "better.back": "חזרה למשחק",
   "more.about": "אודות ורישיונות",

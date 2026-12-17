@@ -158,14 +158,14 @@ describe('game screen', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'סגירה' }));
 
-    const nf6 = await screen.findByRole('button', { name: /f6.*טעות חמורה/ });
+    expect(await screen.findByRole('button', { name: /f6.*טעות חמורה/ })).toBeInTheDocument();
     const card = () => screen.queryByRole('region', { name: 'מה עדיף?' });
     expect(card()).toBeNull(); // not on the start position
-    await userEvent.click(nf6);
-    // On the mistake: what it was, and an offer. Nothing is played yet.
+    // Before the mistake (owner's feedback): standing on 3. Qh5, where Black is about to go wrong.
+    await userEvent.click(screen.getByRole('button', { name: /h5/ }));
     expect(card()).toHaveTextContent(/טעות חמורה · שיחקת.*f6/);
     await userEvent.click(screen.getByRole('button', { name: 'הראה מסע טוב יותר' }));
-    // Back before the mistake: the better move and the played one, still nothing played.
+    // Still before the mistake: the better move and the played one, nothing played yet.
     expect(current()).toMatch(/h5/);
     expect(card()).toHaveTextContent(/עדיף:.*g6/);
     expect(screen.queryByText('קו המנוע')).toBeNull();
@@ -192,7 +192,8 @@ describe('game screen', () => {
     await openScholar(['g8f6', 'h5f7']);
     const summary = await screen.findByRole('dialog', { name: 'סיכום המשחק' });
     await userEvent.click(within(summary).getByRole('button', { name: 'סגירה' }));
-    await userEvent.click(await screen.findByRole('button', { name: /f6.*טעות חמורה/ }));
+    await screen.findByRole('button', { name: /f6.*טעות חמורה/ });
+    await userEvent.click(screen.getByRole('button', { name: /h5/ })); // before the mistake
     expect(screen.queryByRole('region', { name: 'מה עדיף?' })).toBeNull();
   });
 });

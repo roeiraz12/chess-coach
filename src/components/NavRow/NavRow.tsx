@@ -4,17 +4,17 @@ import styles from './NavRow.module.css';
 export type NavCommand = 'first' | 'prev' | 'next' | 'last' | 'flip';
 
 const BUTTONS: { cmd: NavCommand; icon: string; label: StringKey }[] = [
-  { cmd: 'first', icon: '⏮', label: 'nav.first' },
-  { cmd: 'prev', icon: '◀', label: 'nav.prev' },
-  { cmd: 'next', icon: '▶', label: 'nav.next' },
-  { cmd: 'last', icon: '⏭', label: 'nav.last' },
+  { cmd: 'first', icon: '⏭', label: 'nav.first' },
+  { cmd: 'prev', icon: '▶', label: 'nav.prev' },
+  { cmd: 'next', icon: '◀', label: 'nav.next' },
+  { cmd: 'last', icon: '⏮', label: 'nav.last' },
   { cmd: 'flip', icon: '⇅', label: 'nav.flip' },
 ];
 
 /**
  * One row of buttons under the board, an icon over a word (lesson 15).
- * Laid out left to right like the board and a media player (▶ = forward, like the → key);
- * "flip" ends up at the right edge, where the mockup had it.
+ * Right to left, like the page (owner's feedback, A3.1): "start" at the right edge, "flip" at
+ * the left. The arrows point the way the row goes: "next" is to the left, so ◀.
  */
 export function NavRow({
   onCommand,
@@ -24,7 +24,7 @@ export function NavRow({
   disabled: Partial<Record<NavCommand, boolean>>;
 }) {
   return (
-    <div className={styles.row} dir="ltr">
+    <div className={styles.row}>
       {BUTTONS.map((b) => (
         <button
           key={b.cmd}

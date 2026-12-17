@@ -19,6 +19,8 @@ export interface BoardProps {
   lastMove?: string;
   /** UCI of the next move: a grey arrow (lesson 12). */
   nextMove?: string;
+  /** The next move is the user's mistake, before "what was better?": the arrow is red. */
+  nextMoveBad?: boolean;
   /** UCI of the engine's best move here: a blue arrow with ★ (lesson 12). */
   bestMove?: string;
   /** The grade of the move that led here: a badge in the corner of its square (lesson 11). */
@@ -54,7 +56,18 @@ export function Board(props: BoardProps) {
     return () => ground.current?.destroy();
   }, []);
 
-  const { fen, orientation, turnColor, check, dests, lastMove, nextMove, bestMove, badge } = props;
+  const {
+    fen,
+    orientation,
+    turnColor,
+    check,
+    dests,
+    lastMove,
+    nextMove,
+    nextMoveBad,
+    bestMove,
+    badge,
+  } = props;
   useEffect(() => {
     const squares = (uci: string) => [uci.slice(0, 2), uci.slice(2, 4)] as [Key, Key];
     const arrow = (uci: string, brush: string): DrawShape => {
@@ -63,7 +76,9 @@ export function Board(props: BoardProps) {
     };
     const shapes: DrawShape[] = [];
     // When the next move is also the best one, a single blue arrow (lesson 12).
-    if (nextMove && nextMove !== bestMove) shapes.push(arrow(nextMove, 'paleGrey'));
+    if (nextMove && nextMove !== bestMove) {
+      shapes.push(arrow(nextMove, nextMoveBad ? 'red' : 'paleGrey'));
+    }
     if (bestMove) shapes.push({ ...arrow(bestMove, 'blue'), label: { text: '★' } });
     if (badge && lastMove) {
       // chessground draws custom SVG in a 100×100 box over the square: the badge goes top-right.
@@ -79,7 +94,7 @@ export function Board(props: BoardProps) {
       movable: { color: turnColor, dests },
       drawable: { autoShapes: shapes },
     });
-  }, [fen, orientation, turnColor, check, dests, lastMove, nextMove, bestMove, badge]);
+  }, [fen, orientation, turnColor, check, dests, lastMove, nextMove, nextMoveBad, bestMove, badge]);
 
   return (
     <div className={styles.wrap} dir="ltr">

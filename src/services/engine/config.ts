@@ -85,3 +85,16 @@ export const TIME_MARKS = {
  * (the start is 62). Opening while early and nearly all pieces are on; endgame when few are left.
  */
 export const PHASE = { openingMaxPly: 20, openingMinPieces: 54, endgameMaxPieces: 26 } as const;
+
+/**
+ * Opening principles (spec 6.4), by the user's move number. The queen out before move
+ * `earlyQueenBy` with two or more minor pieces at home; the same piece moved twice up to move
+ * `samePieceBy` with minor pieces still at home; not castled by move `castleBy`; a pawn in front
+ * of the castled king pushed up to move `shieldBy`.
+ */
+export const OPENING_PRINCIPLES = {
+  earlyQueenBy: 6,
+  samePieceBy: 10,
+  castleBy: 12,
+  shieldBy: 20,
+} as const;

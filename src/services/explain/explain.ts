@@ -15,7 +15,7 @@ import { forMover } from '../analysis/grade';
 import { positionOf, playLine } from '../game/position';
 import { displaySan, moveLabel } from '../pgn/notation';
 import type { TreeNode } from '../pgn/tree';
-import { balance, codeThreat, hangingPieces, passTurn } from '../facts/board';
+import { balance, codeThreat, hangingPieces, passTurn, VALUE } from '../facts/board';
 import { materialAlong } from '../facts/opportunities';
 import { tagsOfMove } from '../facts/tactics';
 import { evalText } from '../analysis/format';
@@ -184,13 +184,23 @@ function whyLines(pos: Position, next: Position, i: ExplainInput): Line[] {
     }
     const material = materialAlong(next, ucis, user, 4, balance(pos, user));
     if (material.end <= -1) {
+      // Name the piece only when the net loss is about its worth: a queen traded on the way
+      // and a pawn lost in the end is "a pawn", not "the queen".
+      const loss = -material.end;
+      const named =
+        material.lost &&
+        material.lost !== 'pawn' &&
+        left === undefined &&
+        loss >= VALUE[material.lost] - 1;
       lines.push(
-        material.lost && material.lost !== 'pawn' && left === undefined
+        named
           ? fill('explain.why.lostPiece', {
-              piece: term(material.lost),
+              piece: term(material.lost!),
               moves: token(String(Math.max(1, material.sideMoves))),
             })
-          : fill('explain.why.lost', { n: token(String(-material.end)) }),
+          : loss === 1
+            ? [t('explain.why.lost1')]
+            : fill('explain.why.lost', { n: token(String(loss)) }),
       );
     } else if (left === undefined) {
       lines.push([t('explain.why.position')]);

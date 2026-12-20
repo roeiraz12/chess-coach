@@ -79,4 +79,22 @@ describe('the explanation card (templates, offline)', () => {
     expect(text(fields, 'why')![0]).toBe('אחרי המסע שלך ליריב יש מט.');
     expect(text(fields, 'principle')).toEqual(['לפני כל מסע: מה היריב מאיים לעשות?']);
   });
+
+  it('does not name a piece that was only traded on the way', () => {
+    // Black's queen goes to b4 and is traded (Qxb4 Nxb4); then Bxc6+ wins a pawn. Net: a pawn.
+    const before = root('4k3/8/n1p5/2q5/8/5B2/1P1Q4/4K3 b - - 0 1');
+    const [played] = playLine(before, ['c5b4'], false, 't');
+    const fields = explain({
+      before,
+      played: played!,
+      evalBefore: evalAt(0, 'e8d8', ['e8d8']),
+      evalAfter: evalAt(120, 'd2b4', ['d2b4', 'a6b4', 'f3c6', 'e8e7']),
+      move: move({}),
+      notation: 'san',
+      chess960: false,
+    });
+    const why = text(fields, 'why')!.join(' ');
+    expect(why).not.toMatch(/מלכה/);
+    expect(why).toMatch(/הפסדת נקודת חומר אחת/);
+  });
 });

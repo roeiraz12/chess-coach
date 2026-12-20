@@ -262,6 +262,7 @@
   "explain.why.hanging": "ה{piece} ב-{square} נשאר בלי הגנה.",
   "explain.why.taken": "היריב לוקח אותו: {move}",
   "explain.why.lost": "הפסדת {n} נקודות חומר.",
+  "explain.why.lost1": "הפסדת נקודת חומר אחת (רגלי).",
   "explain.why.lostPiece": "מפסיד {piece} תוך {moves} מסעים.",
   "explain.why.line": "הקו: {line}",
   "explain.why.position": "אין הפסד חומר מיידי, אבל העמדה נחלשת.",

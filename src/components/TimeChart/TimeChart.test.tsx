@@ -49,7 +49,7 @@ describe('time chart', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/move 4.*1:15.*טעות חמורה/);
     await tap();
     expect(onJump).toHaveBeenCalledWith(4);
-    await userEvent.click(screen.getByRole('button', { name: 'למסע' }));
+    await userEvent.click(screen.getByRole('button', { name: /למסע/ }));
     expect(onJump).toHaveBeenCalledTimes(2);
   });
 
@@ -68,9 +68,10 @@ describe('time chart', () => {
     expect(marks).toEqual(['rushed', 'long']);
     expect(screen.getByText(/⚡ 1 · ⏳ 1 ·/)).toBeInTheDocument();
     const info = screen.getByRole('button', { name: 'מה רואים בגרף' });
-    expect(screen.queryByText(/⚡ טעות מהירה/)).toBeNull();
+    expect(screen.queryByText(/טעות מהירה/)).toBeNull();
     await userEvent.click(info);
     expect(info).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText(/⚡ טעות מהירה.*⏳ טעות אחרי חשיבה ארוכה/)).toBeInTheDocument();
+    expect(screen.getByText(/טעות מהירה מהרגיל/).closest('p')).toHaveTextContent(/^⚡/);
+    expect(screen.getByText(/טעות אחרי חשיבה ארוכה/).closest('p')).toHaveTextContent(/^⏳/);
   });
 });

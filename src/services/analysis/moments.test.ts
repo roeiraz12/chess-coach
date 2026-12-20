@@ -48,6 +48,13 @@ describe('good moments', () => {
       m(11, 15, 15, { c: 'best', user: false }),
       m(2, 85, 84, { c: 'best' }), // Black at 15%
     ];
-    expect(goodMoments(moves)).toEqual([1, 3, 5, 2]);
+    expect(goodMoments(moves)).toEqual([1, 2, 3, 5]); // in game order
+  });
+
+  it('keeps at most 5: the ones whose win% changed best for the user', () => {
+    // Seven good moves at 15%; the changes are −3, +4, 0, −1, +2, −2, +1 points.
+    const changes = [-3, 4, 0, -1, 2, -2, 1];
+    const moves = changes.map((c, i) => m(1 + 2 * i, 15, 15 + c, { c: 'best' }));
+    expect(goodMoments(moves)).toEqual([3, 5, 7, 9, 13]); // +4, 0, −1, +2, +1
   });
 });

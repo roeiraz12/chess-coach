@@ -41,18 +41,23 @@ export function keyMoments(moves: Graded[], startColor: 'white' | 'black' = 'whi
 }
 
 /**
- * The user's good moves, in game order: an only move, or a best / excellent move found when
- * their win% was below MOMENTS.difficultWinPct.
+ * The user's good moves: an only move, or a best / excellent move found when their win% was
+ * below MOMENTS.difficultWinPct. At most MOMENTS.goodMax (owner's choice: 5, like the key
+ * moments): the ones whose win% changed best for them. Returned in game order.
  */
 export function goodMoments(moves: Graded[], startColor: 'white' | 'black' = 'white'): number[] {
   const flip = startColor === 'black';
+  const moverFor = (m: Graded) => ((moverOf(m) === 'white') !== flip ? 'white' : 'black');
   return moves
     .filter((m) => {
       if (!m.isUserMove) return false;
       if (m.isOnlyMove && m.classification === 'best') return true;
-      const mover = (moverOf(m) === 'white') !== flip ? 'white' : 'black';
       const good = m.classification === 'best' || m.classification === 'excellent';
-      return good && forMover(m.winPctBefore, mover) < MOMENTS.difficultWinPct;
+      return good && forMover(m.winPctBefore, moverFor(m)) < MOMENTS.difficultWinPct;
     })
-    .map((m) => m.ply);
+    .map((m) => ({ ply: m.ply, change: winChange(m, moverFor(m)) }))
+    .sort((a, b) => b.change - a.change || a.ply - b.ply)
+    .slice(0, MOMENTS.goodMax)
+    .map((m) => m.ply)
+    .sort((a, b) => a - b);
 }

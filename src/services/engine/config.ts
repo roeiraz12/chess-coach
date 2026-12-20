@@ -45,8 +45,9 @@ export const SEARCH_TIMEOUT_MS = 120_000;
  * 6: A3.2, key moments, good moments and time per move.
  * 7: "best" (★) only for the engine's own move; a near-equal move is "excellent".
  * 8: time marks on the time chart: rushed mistakes and long thinks that still went wrong.
+ * 9: at most 5 good moments, the ones whose win% changed best.
  */
-export const ALGORITHM_VERSION = 8;
+export const ALGORITHM_VERSION = 9;
 
 /**
  * Game summary thresholds (spec 6.5, 20; owner's choices for A3.2).
@@ -54,7 +55,7 @@ export const ALGORITHM_VERSION = 8;
  * inaccuracy's worth. Good moments: an only move, or a best / excellent move when the user's
  * win% was below `difficultWinPct` (the same "difficult position" the profile uses in A6).
  */
-export const MOMENTS = { keyMax: 5, keyMinDrop: 5, difficultWinPct: 20 } as const;
+export const MOMENTS = { keyMax: 5, keyMinDrop: 5, goodMax: 5, difficultWinPct: 20 } as const;
 
 /** In time pressure: under this share of the base time, but never under `minMs` (owner's choice). */
 export const TIME_PRESSURE = { fraction: 0.1, minMs: 30_000 } as const;

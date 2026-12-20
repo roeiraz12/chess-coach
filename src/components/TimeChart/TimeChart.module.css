@@ -145,3 +145,45 @@
 .swatch[data-tone='mistake'] {
   background: #c4302b;
 }
+
+/* The selected bar's line: the move, its time and its grade, and "to the move". */
+.chosen {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--touch-target);
+  padding: var(--space-1) var(--space-2);
+  border-radius: 8px;
+  background: var(--color-bg);
+}
+
+.chosenText {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  font-size: 0.9375rem;
+}
+
+.chosenText svg {
+  margin: 0;
+}
+
+/* A light, rounded "to the move" (owner's feedback: the dark block looked heavy). */
+.go {
+  flex: none;
+  min-block-size: var(--touch-target);
+  padding: 0 var(--space-4);
+  border: 2px solid var(--color-primary);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.go:active {
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+}

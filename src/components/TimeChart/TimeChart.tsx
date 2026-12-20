@@ -88,7 +88,15 @@ export function TimeChart({
             <span className={styles.swatch} data-tone="mistake" aria-hidden="true" />
             {t('time.helpMistake')}
           </p>
-          <p>{t('time.helpMarks')}</p>
+          {/* One line each, the icon as its own item: in a mixed RTL line it jumped (owner). */}
+          <p>
+            <span aria-hidden="true">{MARK_ICON.rushed}</span>
+            {t('time.helpRushed')}
+          </p>
+          <p>
+            <span aria-hidden="true">{MARK_ICON.long}</span>
+            {t('time.helpLong')}
+          </p>
         </div>
       )}
       <div

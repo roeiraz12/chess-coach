@@ -10,6 +10,8 @@ import { badgeOf } from '../../components/GradeBadge/badges';
 import { Summary } from '../../components/Summary/Summary';
 import { SummaryTab } from '../../components/SummaryTab/SummaryTab';
 import { BetterCard, type BetterMove } from '../../components/BetterCard/BetterCard';
+import { ExplanationCard } from '../../components/ExplanationCard/ExplanationCard';
+import { explain } from '../../services/explain/explain';
 import { NavRow, type NavCommand } from '../../components/NavRow/NavRow';
 import { EvalBar } from '../../components/EvalBar/EvalBar';
 import { LevelRow } from '../../components/LevelRow/LevelRow';
@@ -197,6 +199,24 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
         (nav.free?.engine === true && nav.free.fromId === betterFrom.id && inFree)
       : false;
   const shownMistake = showing ? mistakeAt(mainPly.get(betterLine!.mistakeId)) : undefined;
+  // The explanation card (A4.1) once the better move is shown.
+  const explanation = (() => {
+    const p = showing ? mainPly.get(betterLine!.mistakeId) : undefined;
+    if (p === undefined) return undefined;
+    const evalBefore = analysis.positionAt(p - 1);
+    const evalAfter = analysis.positionAt(p);
+    const move = analysis.moveAt(p);
+    if (!evalBefore || !evalAfter || !move) return undefined;
+    return explain({
+      before: line[p - 1]!,
+      played: line[p]!,
+      evalBefore,
+      evalAfter,
+      move,
+      notation,
+      chess960,
+    });
+  })();
   // Offered before the mistake (owner's feedback): standing where the user is about to go wrong.
   const offered = !showing && !nav.free && ply !== undefined ? mistakeAt(ply + 1) : undefined;
   // Before the tap the mistake is a red arrow and the better move stays hidden (lesson 12:
@@ -274,7 +294,11 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           onNext={() => showBetter(betterLine.mistakeId, betterLine.shown + 1, shownMistake.ucis)}
           onBack={() => backFromBetter(betterLine.mistakeId)}
         />
-      ) : offered ? (
+      ) : null}
+      {shownMistake && explanation && explanation.length > 0 && (
+        <ExplanationCard fields={explanation} />
+      )}
+      {shownMistake && betterLine ? null : offered ? (
         <BetterCard
           {...offered}
           mode="offer"

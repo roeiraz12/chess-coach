@@ -168,6 +168,10 @@ describe('game screen', () => {
     // Still before the mistake: the better move and the played one, nothing played yet.
     expect(current()).toMatch(/h5/);
     expect(card()).toHaveTextContent(/עדיף:.*g6/);
+    // The explanation card (A4.1): the threat found in code, and why the move loses.
+    const explanation = screen.getByRole('region', { name: 'הסבר' });
+    expect(explanation).toHaveTextContent(/האיום של היריב.*מט במסע אחד: .*♕xf7#/);
+    expect(explanation).toHaveTextContent(/למה זה גרוע.*אחרי המסע שלך ליריב יש מט/);
     expect(screen.queryByText('קו המנוע')).toBeNull();
     // One engine move per tap.
     await userEvent.click(screen.getByRole('button', { name: /המסע הבא.*1\/3/ }));

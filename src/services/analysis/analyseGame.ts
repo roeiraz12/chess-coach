@@ -7,6 +7,7 @@
  * The analysis is saved after every position. Calling again for the same game and level continues
  * where it stopped: positions already in the record are not searched again.
  */
+import { makeFen } from 'chessops/fen';
 import { db as defaultDb, type ChessCoachDb } from '../../db/db';
 import type {
   AnalysisProfile,
@@ -23,6 +24,8 @@ import { ALGORITHM_VERSION, CRITICAL_DROP_PCT, LEVEL_NODES, PASS2_MULTIPV } from
 import { AbortError, type EngineService, type Priority } from '../engine/engineService';
 import { destsOf, positionOf } from '../game/position';
 import { dropOf, keyMoments, goodMoments } from './moments';
+import { gameFacts } from '../facts/game';
+import { codeThreat, passTurn } from '../facts/board';
 import { moveTimes, parseTimeControl, timeMarks } from './time';
 import { gameAccuracy, gradeMove, moveAccuracy, forMover } from './grade';
 import { findOpening, loadBook, type OpeningInfo } from '../openings/openings';
@@ -229,6 +232,12 @@ export function deriveAnalysis(
       ? { ...m, timeSpentMs: time.spentMs, underTimePressure: time.underPressure }
       : { ...m, timeSpentMs: undefined, underTimePressure: null };
   });
+  // The facts (A4.1) once the analysis is complete: computing them after every saved position
+  // would make a phone's analysis slow, and nothing shows them before.
+  if (analysis.status === 'complete') {
+    const facts = gameFacts(line, analysis.positions, userColor, bookPlies);
+    for (const m of moves) Object.assign(m, facts[m.ply - 1]);
+  }
   const startColor = moverOf(line[0]!.fen);
   const marks = timeMarks(
     moves.map((m) => ({
@@ -363,6 +372,32 @@ export async function analyseGame(options: AnalyseGameOptions): Promise<GameAnal
     });
     position.lines = r.lines;
     await save({ done: ++done, total, pass: 2 });
+  }
+
+  // Pass 3 (A4.1): the opponent's threat by the engine, only before the user's mistakes and
+  // blunders that have no threat found in code (owner's choice: a few positions a game).
+  Object.assign(
+    analysis,
+    deriveAnalysis(analysis, line, game.userColor, bookPlies, game.timeControl),
+  );
+  for (const m of analysis.moves) {
+    if (!m.isUserMove || (m.classification !== 'mistake' && m.classification !== 'blunder'))
+      continue;
+    const position = analysis.positions[m.ply - 1]!;
+    if (position.threat) continue;
+    const before = positionOf(line[m.ply - 1]!.fen);
+    const theirs = before && !codeThreat(before) ? passTurn(before) : undefined;
+    if (!theirs) continue;
+    check();
+    const r = await engine.analyse(makeFen(theirs.toSetup()), {
+      nodes: Math.round(nodes / 2),
+      multiPv: 1,
+      priority,
+      signal,
+    });
+    const top = r.lines[0];
+    if (top && r.bestmove) position.threat = { uci: r.bestmove, eval: top.eval };
+    await save({ done: total, total, pass: 2 }); // kept if the analysis stops here
   }
 
   analysis.multiPv = critical.length > 0 ? PASS2_MULTIPV : 1;

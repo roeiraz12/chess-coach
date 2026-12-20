@@ -46,8 +46,10 @@ export const SEARCH_TIMEOUT_MS = 120_000;
  * 7: "best" (★) only for the engine's own move; a near-equal move is "excellent".
  * 8: time marks on the time chart: rushed mistakes and long thinks that still went wrong.
  * 9: at most 5 good moments, the ones whose win% changed best.
+ * 10: A4.1 facts per move of the user's: tactical tags, opportunities, opening principles,
+ *     game phase (the engine's threat on mistakes only in new analyses: it needs the engine).
  */
-export const ALGORITHM_VERSION = 9;
+export const ALGORITHM_VERSION = 10;
 
 /**
  * Game summary thresholds (spec 6.5, 20; owner's choices for A3.2).

@@ -232,6 +232,11 @@ export interface PositionEval {
   depth: number;
   /** Pass 2 (MultiPV 3), only before critical moves. */
   lines?: EngineLine[];
+  /**
+   * The opponent's threat by the engine (A4.1): their best move if it were their turn (a null
+   * move), only before the user's mistakes and blunders that have no threat found in code.
+   */
+  threat?: { uci: Uci; eval: Eval };
 }
 
 export interface SideCounts {

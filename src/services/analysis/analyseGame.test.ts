@@ -163,6 +163,25 @@ describe('grades (A3)', () => {
     expect(a.algorithmVersion).toBe(ALGORITHM_VERSION);
   });
 
+  it('saves the facts of the user’s moves once complete (A4.1)', async () => {
+    const a = await analyseGame({
+      game: game(),
+      profile: 'fast',
+      engine: fakeEngine(),
+      database: freshDb(),
+    });
+    // 3...Nf6 (Black, the user): White threatened Qxf7# and Black did not stop it.
+    expect(a.moves[5]).toMatchObject({
+      phase: 'opening',
+      opportunities: [{ kind: 'defense', theme: 'mate-in-one', found: false }],
+    });
+    // The opponent's moves get no facts.
+    expect(a.moves[4]).toMatchObject({ tags: [], opportunities: [], openingPrincipleFlags: [] });
+    expect(a.moves[4]?.phase).toBeUndefined();
+    // Before 3...Nf6 the threat was found in code: no engine search for it.
+    expect(a.positions[5]?.threat).toBeUndefined();
+  });
+
   it('finds key moments and time per move from the clocks (A3.2)', async () => {
     const database = freshDb();
     const clocked = game({

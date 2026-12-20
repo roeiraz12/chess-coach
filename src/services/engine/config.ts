@@ -79,3 +79,9 @@ export const TIME_MARKS = {
   earlyMinDrop: 15,
   maxMarks: 3,
 } as const;
+
+/**
+ * Game phase by the pieces left (spec 6.4): non-pawn material of both sides together, in pawns
+ * (the start is 62). Opening while early and nearly all pieces are on; endgame when few are left.
+ */
+export const PHASE = { openingMaxPly: 20, openingMinPieces: 54, endgameMaxPieces: 26 } as const;

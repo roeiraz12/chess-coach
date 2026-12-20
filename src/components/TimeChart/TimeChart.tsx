@@ -8,15 +8,20 @@ import { BADGE_LABEL, badgeOf } from '../GradeBadge/badges';
 import { GraphEnds } from '../GraphEnds/GraphEnds';
 import styles from './TimeChart.module.css';
 
-const ERRORS = new Set(['inaccuracy', 'mistake', 'blunder']);
+/** The bar's color group from the move's grade. */
+const tone = (m: MoveAnalysis) =>
+  m.classification === 'inaccuracy'
+    ? 'inaccuracy'
+    : m.classification === 'mistake' || m.classification === 'blunder'
+      ? 'mistake'
+      : 'good';
 
 /**
  * Time per move of the user's (spec 6.5, A3.2; owner's choice: bars). A bar's height is the time
- * the move took. Moves made in time pressure are amber; a mistake made in time pressure also
- * carries its badge. Time runs left to right, like the eval graph.
- *
- * A rushed mistake (⚡) and a long think that still went wrong (⏳) are red (TIME_MARKS).
- * The ⓘ by the title explains the colors and how they are computed.
+ * the move took; its color is the move's grade (owner's choice): green for good or better,
+ * yellow for an inaccuracy, red for a mistake, a blunder or a missed win. A rushed mistake (⚡)
+ * and a long think that still went wrong (⏳) carry their icon (TIME_MARKS). The ⓘ by the title
+ * explains it in a few lines.
  *
  * A tap selects a bar (owner's feedback: jumping at once gave no sign the tap was taken): it is
  * highlighted, and a line under the chart says the move, its time and its grade, with "to the
@@ -45,9 +50,6 @@ export function TimeChart({
   const rushed = moves.filter((m) => m.timeMark === 'rushed').length;
   const long = moves.filter((m) => m.timeMark === 'long').length;
   const max = Math.max(1, ...moves.map((m) => m.timeSpentMs ?? 0));
-  const pressured = moves.filter(
-    (m) => m.underTimePressure && m.classification && ERRORS.has(m.classification),
-  ).length;
   const chosen = moves.find((m) => m.ply === selected);
   const chosenKind = badgeOf(chosen);
 
@@ -78,23 +80,15 @@ export function TimeChart({
       {help && (
         <div id={`${titleId}-help`} className={styles.help}>
           <p>{t('time.helpHeight')}</p>
-          <p>
-            <span className={styles.swatch} data-kind="normal" aria-hidden="true" />
-            {t('time.helpNormal')}
+          <p className={styles.colors}>
+            <span className={styles.swatch} data-tone="good" aria-hidden="true" />
+            {t('time.helpGood')}
+            <span className={styles.swatch} data-tone="inaccuracy" aria-hidden="true" />
+            {t('time.helpInaccuracy')}
+            <span className={styles.swatch} data-tone="mistake" aria-hidden="true" />
+            {t('time.helpMistake')}
           </p>
-          <p>
-            <span className={styles.swatch} data-kind="pressure" aria-hidden="true" />
-            {t('time.helpPressure')}
-          </p>
-          <p>
-            <span className={styles.swatch} data-kind="mark" aria-hidden="true" />
-            {t('time.helpRushed')}
-          </p>
-          <p>
-            <span className={styles.swatch} data-kind="mark" aria-hidden="true" />
-            {t('time.helpLong')}
-          </p>
-          <p>{t('time.helpTap')}</p>
+          <p>{t('time.helpMarks')}</p>
         </div>
       )}
       <div
@@ -122,27 +116,22 @@ export function TimeChart({
         onPointerUp={() => (dragging.current = false)}
         onPointerCancel={() => (dragging.current = false)}
       >
-        {moves.map((m) => {
-          const error = m.underTimePressure && m.classification && ERRORS.has(m.classification);
-          const kind = error ? badgeOf(m) : undefined;
-          return (
+        {moves.map((m) => (
+          <div
+            key={m.ply}
+            className={styles.slot}
+            data-ply={m.ply}
+            aria-current={m.ply === selected}
+          >
+            {m.timeMark && <span className={styles.icon}>{MARK_ICON[m.timeMark]}</span>}
             <div
-              key={m.ply}
-              className={styles.slot}
-              data-ply={m.ply}
-              aria-current={m.ply === selected}
-            >
-              {kind && <GradeBadge kind={kind} />}
-              {!kind && m.timeMark && <span className={styles.icon}>{MARK_ICON[m.timeMark]}</span>}
-              <div
-                className={styles.bar}
-                data-pressure={m.underTimePressure === true}
-                data-mark={m.timeMark}
-                style={{ blockSize: `${Math.max(2, (100 * (m.timeSpentMs ?? 0)) / max)}%` }}
-              />
-            </div>
-          );
-        })}
+              className={styles.bar}
+              data-tone={tone(m)}
+              data-mark={m.timeMark}
+              style={{ blockSize: `${Math.max(2, (100 * (m.timeSpentMs ?? 0)) / max)}%` }}
+            />
+          </div>
+        ))}
       </div>
       <GraphEnds />
       {chosen ? (
@@ -167,13 +156,8 @@ export function TimeChart({
         </div>
       ) : (
         <p className={styles.legend}>
-          <span className={styles.swatch} aria-hidden="true" />
-          {t('time.legend')}
-          {pressured === 1 && ` · ${t('time.error1')}`}
-          {pressured > 1 && ` · ${t('time.errors', { count: pressured })}`}
-          {rushed > 0 && ` · ${MARK_ICON.rushed} ${rushed}`}
-          {long > 0 && ` · ${MARK_ICON.long} ${long}`}
-          {' · '}
+          {rushed > 0 && `${MARK_ICON.rushed} ${rushed} · `}
+          {long > 0 && `${MARK_ICON.long} ${long} · `}
           {t('time.tapHint')}
         </p>
       )}

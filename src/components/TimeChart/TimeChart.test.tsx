@@ -13,23 +13,21 @@ const move = (ply: number, seconds: number, pressure: boolean, c: Classification
   }) as MoveAnalysis;
 
 describe('time chart', () => {
-  it('draws a bar per move, amber in time pressure, a badge on mistakes made in it', () => {
+  it('draws a bar per move, as tall as its time, colored by its grade; no time-pressure color', () => {
     const moves = [
       move(1, 10, false),
-      move(3, 40, false, 'blunder'), // a blunder, but not in time pressure: no badge
-      move(5, 5, true), // time pressure, no mistake: amber, no badge
-      move(7, 2, true, 'mistake'), // both: amber with its badge
+      move(3, 40, false, 'blunder'),
+      move(5, 5, true, 'inaccuracy'), // time pressure itself is not shown any more
+      move(7, 2, true, 'best'),
     ];
     const { container } = render(
       <TimeChart titleId="t" moves={moves} labelOf={(p) => `move ${p}`} onJump={() => {}} />,
     );
-    const bars = [...container.querySelectorAll('[data-pressure]')] as HTMLElement[];
-    expect(bars.map((b) => b.dataset.pressure)).toEqual(['false', 'false', 'true', 'true']);
+    const bars = [...container.querySelectorAll('[data-tone]')] as HTMLElement[];
+    expect(bars.map((b) => b.dataset.tone)).toEqual(['good', 'mistake', 'inaccuracy', 'good']);
     expect(bars[1]!.style.blockSize).toBe('100%'); // the longest move fills the height
     expect(bars[0]!.style.blockSize).toBe('25%');
-    expect(screen.getAllByRole('img', { name: /טעות|חמורה/ })).toHaveLength(1);
-    expect(screen.getByRole('img', { name: 'טעות' })).toBeInTheDocument();
-    expect(screen.getByText(/טעות אחת בלחץ זמן/)).toBeInTheDocument();
+    expect(container.querySelector('[data-pressure]')).toBeNull();
   });
 
   it('selects a bar first, with its move, time and grade; a second tap or "to the move" jumps', async () => {
@@ -55,7 +53,7 @@ describe('time chart', () => {
     expect(onJump).toHaveBeenCalledTimes(2);
   });
 
-  it('paints rushed and long-think mistakes red with their icon, and explains it under ⓘ', async () => {
+  it('marks rushed and long-think mistakes with their icon, and explains it under ⓘ', async () => {
     const moves = [
       { ...move(1, 2, false, 'blunder'), timeMark: 'rushed' as const },
       { ...move(3, 60, false, 'mistake'), timeMark: 'long' as const },
@@ -68,12 +66,11 @@ describe('time chart', () => {
       b.getAttribute('data-mark'),
     );
     expect(marks).toEqual(['rushed', 'long']);
-    expect(screen.getByText(/⚡ 1 · ⏳ 1/)).toBeInTheDocument();
+    expect(screen.getByText(/⚡ 1 · ⏳ 1 ·/)).toBeInTheDocument();
     const info = screen.getByRole('button', { name: 'מה רואים בגרף' });
-    expect(screen.queryByText(/מסע חפוז: טעות/)).toBeNull();
+    expect(screen.queryByText(/⚡ טעות מהירה/)).toBeNull();
     await userEvent.click(info);
     expect(info).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText(/מסע חפוז: טעות/)).toBeInTheDocument();
-    expect(screen.getByText(/חשיבה ארוכה שלא עזרה: טעות/)).toBeInTheDocument();
+    expect(screen.getByText(/⚡ טעות מהירה.*⏳ טעות אחרי חשיבה ארוכה/)).toBeInTheDocument();
   });
 });

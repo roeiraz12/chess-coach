@@ -215,7 +215,7 @@ describe('game screen', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'סיכום' }));
     const key = screen.getByRole('region', { name: 'רגעי מפתח' });
     expect(within(key).getAllByRole('button')).toHaveLength(1);
-    expect(within(key).getByRole('button')).toHaveTextContent(/3\.\.\. ♘f6.*−\d+%/);
+    expect(within(key).getByRole('button')).toHaveTextContent(/3\.\.\..*♘f6.*טעות חמורה.*−\d+%/);
     expect(screen.queryByRole('region', { name: 'רגעים טובים' })).toBeNull();
     expect(screen.getAllByTestId('graph-mark')).toHaveLength(1);
     // A tap: back in the moves, before the mistake, where "what was better?" waits.

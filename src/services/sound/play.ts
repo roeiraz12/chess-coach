@@ -2,7 +2,7 @@ import type { SoundKind } from './soundKind';
 
 /**
  * Board sounds, synthesized with the Web Audio API (ADR-0012): no audio files, nothing copied.
- * A "wood" click is a short burst of filtered noise over a low, fast-fading thump.
+ * A piece is a short "tok" (knock): a sine dropping in pitch plus a brief tap of noise.
  * Everything fails silently: no Web Audio (old browsers, jsdom) means no sound.
  */
 
@@ -16,7 +16,7 @@ function context(): AudioContext | null {
   if (!Ctor) return null;
   try {
     ctx = new Ctor();
-    // 50ms of white noise, shared by every click.
+    // 50ms of white noise, shared by every knock.
     noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.05), ctx.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -32,24 +32,41 @@ export function unlockSound(): void {
   if (c?.state === 'suspended') void c.resume().catch(() => undefined);
 }
 
-/** A wooden click at `at` seconds from now: `pitch` colors the noise, `thump` is the body. */
-function click(c: AudioContext, at: number, pitch: number, thump: number, gain: number) {
+/**
+ * A piece set down on wood (owner's feedback: a softer, rounder sound than the first click).
+ * A "tok": a sine that drops fast in pitch, warmed by a low-pass, plus a 6ms tap of filtered
+ * noise for the moment of contact. `freq` is the pitch, `gain` the loudness.
+ */
+function knock(c: AudioContext, at: number, freq: number, gain: number, length = 0.09) {
   const t0 = c.currentTime + at;
+  const osc = c.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq, t0);
+  osc.frequency.exponentialRampToValueAtTime(freq * 0.45, t0 + 0.035);
+  const warm = c.createBiquadFilter();
+  warm.type = 'lowpass';
+  warm.frequency.value = 1800;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(gain, t0 + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + length);
+  osc.connect(warm).connect(g).connect(c.destination);
+  osc.start(t0);
+  osc.stop(t0 + length + 0.02);
+
   if (noise) {
     const src = c.createBufferSource();
     src.buffer = noise;
-    const band = c.createBiquadFilter();
-    band.type = 'bandpass';
-    band.frequency.value = pitch;
-    band.Q.value = 4;
-    const g = c.createGain();
-    g.gain.setValueAtTime(gain, t0);
-    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.04);
-    src.connect(band).connect(g).connect(c.destination);
+    const high = c.createBiquadFilter();
+    high.type = 'highpass';
+    high.frequency.value = 2500;
+    const tap = c.createGain();
+    tap.gain.setValueAtTime(gain * 0.35, t0);
+    tap.gain.exponentialRampToValueAtTime(0.001, t0 + 0.006);
+    src.connect(high).connect(tap).connect(c.destination);
     src.start(t0);
-    src.stop(t0 + 0.05);
+    src.stop(t0 + 0.01);
   }
-  tone(c, t0, thump, 0.08, gain * 0.8, 'sine');
 }
 
 /** A short tone that fades out over `length` seconds. */
@@ -81,32 +98,32 @@ export function playSound(kind: SoundKind): void {
     if (c.state === 'suspended') void c.resume().catch(() => undefined);
     switch (kind) {
       case 'move':
-        click(c, 0, 1800, 180, 0.35);
+        knock(c, 0, 520, 0.5);
         break;
       case 'capture':
-        // Harder and lower, with a second knock: a piece taken off the board.
-        click(c, 0, 1200, 140, 0.45);
-        click(c, 0.045, 2200, 110, 0.25);
+        // A piece knocked off, then the capturing piece set down: lower and fuller.
+        knock(c, 0, 380, 0.55, 0.11);
+        knock(c, 0.05, 300, 0.45, 0.12);
         break;
       case 'castle':
-        // Two pieces: two clicks in a row.
-        click(c, 0, 1800, 180, 0.3);
-        click(c, 0.09, 1600, 160, 0.3);
+        // King and rook: two light toks.
+        knock(c, 0, 520, 0.4);
+        knock(c, 0.11, 470, 0.4);
         break;
       case 'check':
-        click(c, 0, 2000, 190, 0.3);
-        tone(c, c.currentTime + 0.02, 880, 0.14, 0.12, 'triangle');
+        knock(c, 0, 560, 0.5);
+        tone(c, c.currentTime + 0.03, 1320, 0.18, 0.06, 'sine');
         break;
       case 'promote':
-        click(c, 0, 1800, 180, 0.3);
-        tone(c, c.currentTime + 0.03, 660, 0.1, 0.1, 'triangle');
-        tone(c, c.currentTime + 0.1, 990, 0.14, 0.1, 'triangle');
+        knock(c, 0, 520, 0.45);
+        tone(c, c.currentTime + 0.05, 784, 0.12, 0.06, 'sine');
+        tone(c, c.currentTime + 0.13, 1047, 0.18, 0.06, 'sine');
         break;
       case 'mate':
-        // The end of the game: a click and a longer, falling two-note tone.
-        click(c, 0, 1400, 150, 0.4);
-        tone(c, c.currentTime + 0.05, 523, 0.5, 0.12, 'sine');
-        tone(c, c.currentTime + 0.25, 392, 0.7, 0.12, 'sine');
+        // The end of the game: a full tok and a soft, falling two-note close.
+        knock(c, 0, 420, 0.6, 0.12);
+        tone(c, c.currentTime + 0.08, 523, 0.6, 0.08, 'sine');
+        tone(c, c.currentTime + 0.3, 392, 0.8, 0.08, 'sine');
         break;
     }
   } catch {

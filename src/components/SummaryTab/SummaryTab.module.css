@@ -35,12 +35,8 @@
 .moments {
   display: grid;
   gap: var(--space-1);
-  /* Columns, right to left: the move · its grade · win% change (key moments only). */
-  --moment-columns: 6.5rem 1fr;
-}
-
-.moments[data-drop='true'] {
-  --moment-columns: 6.5rem 1fr 5.5rem;
+  /* Columns, right to left: the move · its grade · win% change. */
+  --moment-columns: 7rem 1fr auto;
 }
 
 .momentsHead,
@@ -74,10 +70,19 @@
 }
 
 .move {
+  display: flex;
+  gap: var(--space-1);
   white-space: nowrap;
 }
 
+/* The move's number at the far right of the row (owner's feedback), then the move. */
+.number {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .grade {
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: var(--space-1);

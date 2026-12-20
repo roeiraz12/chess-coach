@@ -14,6 +14,10 @@ type Graded = Pick<
 
 const moverOf = (m: Graded) => (m.ply % 2 === 1 ? 'white' : 'black');
 
+/** How the move changed its mover's win%, in points: negative when it cost, positive when it gained. */
+export const winChange = (m: Graded, mover: 'white' | 'black') =>
+  forMover(m.winPctAfter, mover) - forMover(m.winPctBefore, mover);
+
 /** How much the move cost its mover, in win% points (0 when it cost nothing). */
 export const dropOf = (m: Graded, mover: 'white' | 'black') =>
   Math.max(0, forMover(m.winPctBefore, mover) - forMover(m.winPctAfter, mover));

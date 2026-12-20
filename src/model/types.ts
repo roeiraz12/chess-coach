@@ -162,7 +162,9 @@ export type TacticalTheme =
   | 'back-rank-mate'
   | 'mate-threat'
   | 'missed-capture'
-  | 'missed-mate';
+  | 'missed-mate'
+  /** A mate on the board within a few moves: as the theme of an opportunity (11.2). */
+  | 'mate';
 
 /** Threats found by move generation in code, without an extra engine search (6.4, lesson 27). */
 export type ThreatKind = 'mate-in-one' | 'hanging-capture' | 'fork-in-one';

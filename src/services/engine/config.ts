@@ -98,3 +98,18 @@ export const OPENING_PRINCIPLES = {
   castleBy: 12,
   shieldBy: 20,
 } as const;
+
+/**
+ * Opportunities (spec 11.2). An attacking one: the best move is a tactic, and its line mates
+ * within `mateMoves` of the user's moves or wins at least `minGain` pawns net within `gainMoves`,
+ * against the balance before the opponent's last move (so a plain recapture is not one). Found
+ * if the user's line comes within `foundSlack` of that. A defensive one (a threat found in code)
+ * is stopped if the user is not mated and loses at most `defenseSlack` within `gainMoves`.
+ */
+export const OPPORTUNITY = {
+  mateMoves: 3,
+  minGain: 3,
+  gainMoves: 4,
+  foundSlack: 1,
+  defenseSlack: 1,
+} as const;

@@ -11,6 +11,7 @@ import type { GamePhase, TacticalTheme } from '../../model/types';
 import { PHASE } from '../engine/config';
 import {
   after,
+  attackersOf,
   hangingPieces,
   isHanging,
   mateInOne,
@@ -21,10 +22,16 @@ import {
 
 const SLIDERS = new Set(['bishop', 'rook', 'queen']);
 
-/** Pins and skewers by the piece on `square`: an enemy piece it attacks, with another behind it. */
-function lineTactics(pos: Position, square: Square): { pin: boolean; skewer: boolean } {
+/**
+ * Pins and skewers by the piece on `square`: an enemy piece it attacks, with another behind it.
+ * `pinned` lists the pinned pieces (the front ones).
+ */
+function lineTactics(
+  pos: Position,
+  square: Square,
+): { pin: boolean; skewer: boolean; pinned: Square[] } {
   const piece = pos.board.get(square);
-  const found = { pin: false, skewer: false };
+  const found = { pin: false, skewer: false, pinned: [] as Square[] };
   if (!piece || !SLIDERS.has(piece.role)) return found;
   const enemy = opposite(piece.color);
   const occupied = pos.board.occupied;
@@ -35,8 +42,10 @@ function lineTactics(pos: Position, square: Square): { pin: boolean; skewer: boo
       if (blockers.size() !== 1 || !blockers.has(front)) continue; // `back` is right behind `front`
       const f = pos.board.getRole(front)!;
       const b = pos.board.getRole(back)!;
-      if (b === 'king' || (f !== 'king' && VALUE[b] > VALUE[f])) found.pin = true;
-      else if (b !== 'pawn' && (f === 'king' || VALUE[f] > VALUE[b])) found.skewer = true;
+      if (b === 'king' || (f !== 'king' && VALUE[b] > VALUE[f])) {
+        found.pin = true;
+        found.pinned.push(front);
+      } else if (b !== 'pawn' && (f === 'king' || VALUE[f] > VALUE[b])) found.skewer = true;
     }
   }
   return found;
@@ -65,6 +74,27 @@ export function tagsOfMove(pos: Position, move: NormalMove): TacticalTheme[] {
   const line = lineTactics(next, move.to);
   if (line.pin) tags.add('pin');
   if (line.skewer) tags.add('skewer');
+  // Using a pin that is already there: the moved piece attacks a piece pinned by another of
+  // the mover's (it cannot step away). Lichess's "pin" puzzles are mostly this.
+  const piece = next.board.get(move.to)!;
+  const hit = attacks(piece, move.to, next.board.occupied);
+  // Or taking a piece whose only defenders are pinned (they cannot take back).
+  const pinnedBefore = new Set<Square>();
+  for (const sq of pos.board[mover]) {
+    if (SLIDERS.has(pos.board.getRole(sq)!))
+      lineTactics(pos, sq).pinned.forEach((p) => pinnedBefore.add(p));
+  }
+  const defenders = pos.board.get(move.to) ? attackersOf(pos, move.to, opposite(mover)) : undefined;
+  if (defenders && !defenders.isEmpty() && [...defenders].every((d) => pinnedBefore.has(d))) {
+    tags.add('pin');
+  }
+  for (const sq of next.board[mover]) {
+    if (sq === move.to || !SLIDERS.has(next.board.getRole(sq)!)) continue;
+    if (lineTactics(next, sq).pinned.some((p) => hit.has(p))) {
+      tags.add('pin');
+      break;
+    }
+  }
 
   // A discovered attack: another of the mover's long-range pieces now hits a worthwhile target.
   for (const sq of next.board[mover]) {

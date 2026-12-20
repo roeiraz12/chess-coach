@@ -9,3 +9,4 @@ src/data/openings.json
 data/chess-openings/*.tsv
 fixtures/lichess-golden.json
 .claude/worktrees
+fixtures/lichess-puzzles.json

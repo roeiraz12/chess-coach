@@ -71,6 +71,7 @@ export function AboutPage() {
       </Link>
       <h1 className={pageStyles.title}>{t('about.title')}</h1>
       <p className={styles.lead}>{t('about.lead')}</p>
+      <p className={styles.version}>{t('about.version', { version: __APP_VERSION__ })}</p>
       <a className={controls.primary} href={SOURCE_URL} target="_blank" rel="noreferrer">
         {t('about.source')}
       </a>

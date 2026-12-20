@@ -2,6 +2,20 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { execSync } from 'node:child_process';
+
+/** The version shown in About: the commit (Cloudflare gives it; locally from git) and the day. */
+function appVersion(): string {
+  let sha = process.env.CF_PAGES_COMMIT_SHA ?? '';
+  if (!sha) {
+    try {
+      sha = execSync('git rev-parse HEAD').toString().trim();
+    } catch {
+      sha = 'dev';
+    }
+  }
+  return `${sha.slice(0, 7)} · ${new Date().toISOString().slice(0, 10)}`;
+}
 
 const isolationHeaders = {
   'Cross-Origin-Opener-Policy': 'same-origin',
@@ -11,6 +25,7 @@ const isolationHeaders = {
 // Shell is precached so the app opens offline.
 // Engine files are big, so they are cached at runtime (on first use), not precached.
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(appVersion()) },
   plugins: [
     react(),
     VitePWA({

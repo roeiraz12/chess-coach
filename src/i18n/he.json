@@ -192,6 +192,7 @@
   "transfer.error.not-transfer": "זה לא קובץ העברה של מאמן שחמט",
   "transfer.error.newer-version": "הקובץ נוצר בגרסה חדשה יותר. עדכן את האפליקציה ונסה שוב",
   "about.role.openings": "שמות הפתיחות ומסעי הספר",
+  "about.version": "גרסה {version}",
   "grade.book": "מסע ספר",
   "grade.best": "הטוב ביותר",
   "grade.onlyMove": "מסע יחיד",

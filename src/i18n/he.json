@@ -269,6 +269,7 @@
   "explain.why.position": "אין הפסד חומר מיידי, אבל העמדה נחלשת.",
   "explain.idea.theme": "{theme}.",
   "explain.idea.mate": "מט תוך {n} מסעים.",
+  "explain.idea.mate1": "מט במסע אחד.",
   "explain.principle.hanging": "לפני כל מסע: האם כל הכלים שלי מוגנים?",
   "explain.principle.threat": "לפני כל מסע: מה היריב מאיים לעשות?",
   "explain.principle.tactics": "חפש קודם שחים, הכאות ואיומים.",
@@ -279,5 +280,16 @@
   "explain.question.threat": "מה היריב רוצה לעשות במסע הבא שלו?",
   "explain.question.hanging": "איזה כלי שלך אפשר לקחת אחרי המסע הזה?",
   "explain.question.tactics": "איזה מסע שלך תוקף שני דברים בבת אחת?",
-  "explain.question.default": "מה השתנה בעמדה אחרי המסע של היריב?"
+  "explain.question.default": "מה השתנה בעמדה אחרי המסע של היריב?",
+  "hint.mate": "יש כאן מט תוך {n} מסעים.",
+  "hint.mate1": "יש כאן מט במסע אחד.",
+  "hint.theme": "יש כאן {theme}.",
+  "hint.capture": "אפשר לקחת כלי לא מוגן.",
+  "hint.threat.mate-in-one": "ליריב יש איום מט. צריך לעצור אותו.",
+  "hint.threat.hanging-capture": "ה{piece} שלך ב-{square} בסכנה.",
+  "hint.threat.fork-in-one": "היריב מאיים במזלג. צריך לעצור אותו.",
+  "hint.threat.engine": "ליריב יש איום. מה הוא רוצה לעשות?",
+  "hint.general": "יש מסע טוב יותר. מה השתנה במסע האחרון של היריב?",
+  "hint.piece": "הכלי: ה{piece} ב-{square}.",
+  "hint.target": "לאן: {square}."
 }

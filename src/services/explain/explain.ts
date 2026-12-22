@@ -33,7 +33,7 @@ export interface ExplanationField {
 }
 
 /** A template with chess tokens in its {placeholders}: "{piece} ב-{square}" → parts. */
-function fill(key: StringKey, params: Record<string, Part>): Line {
+export function fill(key: StringKey, params: Record<string, Part>): Line {
   return t(key)
     .split(/(\{\w+\})/)
     .filter((s) => s !== '')
@@ -43,7 +43,7 @@ function fill(key: StringKey, params: Record<string, Part>): Line {
     });
 }
 
-const token = (s: string): Part => ({ token: s });
+export const token = (s: string): Part => ({ token: s });
 
 const IDEAS: TacticalTheme[] = [
   'fork',
@@ -224,7 +224,9 @@ function ideaLine(pos: Position, i: ExplainInput, best: TreeNode | undefined): L
   const ev = i.evalBefore.eval;
   const user = pos.turn;
   if (ev.kind === 'mate' && ev.value !== 0 && ev.value > 0 === (user === 'white')) {
-    return fill('explain.idea.mate', { n: token(String(Math.abs(ev.value))) });
+    return Math.abs(ev.value) === 1
+      ? [t('explain.idea.mate1')]
+      : fill('explain.idea.mate', { n: token(String(Math.abs(ev.value))) });
   }
   if (!best) return undefined;
   const move = parseUci(best.uci) as NormalMove;

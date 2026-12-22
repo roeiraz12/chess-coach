@@ -115,3 +115,10 @@ export const OPPORTUNITY = {
   foundSlack: 1,
   defenseSlack: 1,
 } as const;
+
+/**
+ * "Find a better move" (spec 4.3, A4.2): a try is accepted when it loses less than `acceptDrop`
+ * win% points against the best move (owner's choice: close to the best counts). A try outside
+ * the saved lines is checked by the engine with `tryNodes`.
+ */
+export const TRAINING = { acceptDrop: 5, tryNodes: 150_000 } as const;

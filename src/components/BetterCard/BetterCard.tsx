@@ -16,6 +16,8 @@ export interface BetterMove {
   bestEval: string;
 }
 
+const HINT_LABEL = ['better.hint1', 'better.hint2', 'better.hint3'] as const;
+
 /** A line of text with chess tokens left to right (lesson 3). */
 function Sentence({ line }: { line: Line }) {
   return (
@@ -37,9 +39,10 @@ function Sentence({ line }: { line: Line }) {
  * try finds it or the user asks for it (🔑).
  *
  * - offer: what the mistake was, and "find a better move".
- * - trying: what to do, the hints taken so far, and the last try's word; hint / 🔑 / back.
+ * - trying: what to do, the hints taken so far, and the last try's word; hint / 🔑.
  * - done: found (with or without hints) or shown; the better move against the played one,
- *   the engine's line one move per tap, try again, back.
+ *   the engine's line one move per tap, try again; at the line's end, back to the analysis.
+ * The way out at any time is the training bar above the board (GamePage).
  */
 export function BetterCard(
   props: BetterMove &
@@ -51,7 +54,6 @@ export function BetterCard(
           message?: 'played' | 'wrong' | 'checking';
           onHint: () => void;
           onReveal: () => void;
-          onBack: () => void;
         }
       | {
           mode: 'done';
@@ -90,18 +92,19 @@ export function BetterCard(
         {playedLine}
         {props.hints.map((hint, i) => (
           <p key={i} className={styles.hint}>
-            <span className={styles.hintNumber}>{i + 1}</span>
+            <span className={styles.hintIcon} aria-hidden="true">
+              💡
+            </span>
             {/* One flex item: the row's gap must not split the sentence's parts. */}
             <span>
               <Sentence line={hint} />
             </span>
           </p>
         ))}
-        {props.message && (
-          <p className={styles.message} data-kind={props.message} role="status">
-            {t(`better.message.${props.message}`)}
-          </p>
-        )}
+        {/* Always there, so a word appearing does not push the buttons down. */}
+        <p className={styles.message} data-kind={props.message} role="status">
+          {props.message ? t(`better.message.${props.message}`) : ''}
+        </p>
         <div className={controls.row}>
           <button
             type="button"
@@ -109,13 +112,10 @@ export function BetterCard(
             disabled={props.hints.length >= 3}
             onClick={props.onHint}
           >
-            {t('better.hint', { n: Math.min(props.hints.length + 1, 3) })}
+            {t(HINT_LABEL[Math.min(props.hints.length, 2)]!)}
           </button>
           <button type="button" className={controls.secondary} onClick={props.onReveal}>
             {t('better.reveal')}
-          </button>
-          <button type="button" className={controls.secondary} onClick={props.onBack}>
-            {t('better.back')}
           </button>
         </div>
       </section>
@@ -134,16 +134,17 @@ export function BetterCard(
       </span>
       {playedLine}
       <div className={controls.row}>
-        <button type="button" className={controls.primary} disabled={atEnd} onClick={props.onNext}>
-          {atEnd
-            ? t('better.end')
-            : t('better.next', { done: props.shown + 1, total: props.total })}
-        </button>
+        {atEnd ? (
+          <button type="button" className={controls.primary} onClick={props.onBack}>
+            {t('better.back')}
+          </button>
+        ) : (
+          <button type="button" className={controls.primary} onClick={props.onNext}>
+            {t('better.next', { done: props.shown + 1, total: props.total })}
+          </button>
+        )}
         <button type="button" className={controls.secondary} onClick={props.onRetry}>
           {t('better.retry')}
-        </button>
-        <button type="button" className={controls.secondary} onClick={props.onBack}>
-          {t('better.back')}
         </button>
       </div>
     </section>

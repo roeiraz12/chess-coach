@@ -95,4 +95,46 @@ describe('the "find a better move" exercise', () => {
     expect(result.current.ex.state?.result).toBe('hinted');
     expect(onResult).toHaveBeenCalledWith(mistake.id, 'hinted', 1, 1);
   });
+
+  it('shows the try on the board while the engine judges it, then takes it back', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const analyse = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const { result } = setup({ analyse } as never);
+    let pending: Promise<void> | undefined;
+    act(() => {
+      pending = result.current.ex.tryMove(from, 'h7', 'h6', false);
+    });
+    // On the board at once, with "checking" and no other move allowed.
+    expect(result.current.nav.free?.nodes[0]?.uci).toBe('h7h6');
+    expect(result.current.ex.checking).toBe(true);
+    expect(result.current.ex.trying).toBe(false);
+    await act(async () => {
+      answer({
+        bestmove: 'h5f7',
+        lines: [{ uciMoves: ['h5f7'], eval: { kind: 'mate', value: 1 } }],
+        depth: 10,
+      });
+      await pending;
+    });
+    expect(result.current.ex.state?.message).toBe('wrong');
+    await waitFor(() => expect(result.current.nav.free).toBeNull(), { timeout: 2000 });
+  });
+
+  it('drops a verdict that comes after the user left', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const analyse = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const { result, onResult } = setup({ analyse } as never);
+    let pending: Promise<void> | undefined;
+    act(() => {
+      pending = result.current.ex.tryMove(from, 'h7', 'h6', false);
+    });
+    act(() => result.current.ex.back());
+    await act(async () => {
+      answer({ bestmove: 'a2a3', lines: [{ uciMoves: ['a2a3'], eval: cp(0) }], depth: 10 });
+      await pending;
+    });
+    expect(result.current.ex.state).toBeNull();
+    expect(onResult).not.toHaveBeenCalled();
+    expect(result.current.nav.cursor).toBe(from.id);
+  });
 });

@@ -34,21 +34,14 @@
   font-size: 0.9375rem;
 }
 
-.hintNumber {
+.hintIcon {
   flex: none;
-  inline-size: 1.4em;
-  block-size: 1.4em;
-  border-radius: 50%;
-  background: var(--color-primary);
-  color: var(--color-primary-contrast);
-  font-size: 0.75rem;
-  display: grid;
-  place-items: center;
 }
 
 .message {
   margin: 0;
   font-weight: 600;
+  min-block-size: 1.5em;
 }
 
 .message[data-kind='wrong'],

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Dispatch } from 'react';
 import type { PositionEval } from '../../model/types';
 import type { NavAction, NavState } from '../../services/game/gameNav';
@@ -51,6 +51,8 @@ const MAX_LINE = 5;
  */
 export function useExercise({ nav, dispatch, before, playedUci, onResult, engine }: Options) {
   const [state, setState] = useState<ExerciseState | null>(null);
+  // Counts tries sent to the engine; an answer for an older one (after back or retry) is dropped.
+  const attempts = useRef(0);
   const inFree = nav.free?.nodes.some((n) => n.id === nav.cursor) ?? false;
   const active =
     state !== null &&
@@ -58,6 +60,7 @@ export function useExercise({ nav, dispatch, before, playedUci, onResult, engine
   const trying = active && state.phase === 'trying' && nav.cursor === state.fromId;
 
   function start(mistakeId: string, fromId: string) {
+    attempts.current++;
     setState({
       mistakeId,
       fromId,
@@ -101,9 +104,18 @@ export function useExercise({ nav, dispatch, before, playedUci, onResult, engine
     let continuation =
       position.lines?.find((l) => l.uciMoves[0] === node.uci)?.uciMoves.slice(1) ?? [];
     if (node.uci === position.bestUci) continuation = position.lineUci.slice(1);
+    if (verdict === 'played') {
+      setState({ ...s, message: 'played', flash: true });
+      setTimeout(() => setState((c) => (c ? { ...c, flash: false } : c)), FLASH_MS);
+      return;
+    }
+    // On the board at once, before any engine check: the answer must not lag behind the hand
+    // (owner's feedback: the red came late and the board felt stuck).
+    dispatch({ type: 'move', from, to });
     if (!verdict) {
       const service = engine ?? (typeof Worker === 'undefined' ? undefined : engineService());
       if (service) {
+        const attempt = ++attempts.current;
         setState({ ...s, message: 'checking' });
         try {
           const r = await service.analyse(node.fen, {
@@ -116,20 +128,16 @@ export function useExercise({ nav, dispatch, before, playedUci, onResult, engine
         } catch {
           verdict = 'wrong';
         }
+        // The user left or started over while the engine thought.
+        if (attempt !== attempts.current) return;
       } else verdict = 'wrong';
     }
 
-    if (verdict === 'played') {
-      setState({ ...s, message: 'played', flash: true });
-      setTimeout(() => setState((c) => (c ? { ...c, flash: false } : c)), FLASH_MS);
-      return;
-    }
-    dispatch({ type: 'move', from, to });
     if (verdict === 'correct') {
       finish(s, s.hints > 0 ? 'hinted' : 'solved', node.uci, continuation);
       return;
     }
-    // Wrong: played for a moment, then taken back (lesson 13).
+    // Wrong: shown for a moment, then taken back (lesson 13).
     setState({ ...s, message: 'wrong', flash: true });
     setTimeout(() => {
       dispatch({ type: 'backToMain' });
@@ -166,17 +174,21 @@ export function useExercise({ nav, dispatch, before, playedUci, onResult, engine
     if (state) start(state.mistakeId, state.fromId);
   }
 
+  /** Out of the training: back to where the user was, the position before the mistake. */
   function back() {
     if (!state) return;
-    const { mistakeId } = state;
+    const { fromId } = state;
+    attempts.current++;
     setState(null);
     dispatch({ type: 'backToMain' });
-    dispatch({ type: 'goto', id: mistakeId });
+    dispatch({ type: 'goto', id: fromId });
   }
 
   return {
     state: active ? state : null,
     trying,
+    /** A try is on the board and the engine is judging it. */
+    checking: active && state.message === 'checking',
     start,
     tryMove,
     hint,

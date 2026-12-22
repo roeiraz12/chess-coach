@@ -166,39 +166,45 @@ describe('game screen', () => {
     await userEvent.click(screen.getByRole('button', { name: /h5/ }));
     expect(card()).toHaveTextContent(/טעות חמורה · שיחקת.*f6/);
     await userEvent.click(screen.getByRole('button', { name: 'מצא מסע טוב יותר' }));
+    // Training mode: the analysis controls and the move list step aside, a bar says where we are.
+    expect(screen.getByText(/אימון/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'הבא' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'מסעים' })).toBeNull();
     // The exercise (A4.2): the answer and the explanation are hidden until a try or 🔑.
     expect(card()).toHaveTextContent(/תורך: מצא מסע טוב יותר/);
     expect(card()).not.toHaveTextContent(/עדיף/);
     expect(screen.queryByRole('region', { name: 'הסבר' })).toBeNull();
     // Graded hints: the idea, the piece, the square.
-    await userEvent.click(screen.getByRole('button', { name: 'רמז 1' }));
+    await userEvent.click(screen.getByRole('button', { name: 'רמז ראשון' }));
     expect(card()).toHaveTextContent(/ליריב יש איום מט/);
-    await userEvent.click(screen.getByRole('button', { name: 'רמז 2' }));
+    await userEvent.click(screen.getByRole('button', { name: 'רמז שני' }));
     expect(card()).toHaveTextContent(/הכלי: הרגלי ב-.?g7/);
-    await userEvent.click(screen.getByRole('button', { name: 'רמז 3' }));
+    await userEvent.click(screen.getByRole('button', { name: 'רמז שלישי' }));
     expect(card()).toHaveTextContent(/לאן: .?g6/);
-    expect(screen.getByRole('button', { name: 'רמז 3' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'רמז שלישי' })).toBeDisabled();
     expect(screen.queryByRole('region', { name: 'הסבר' })).toBeNull();
     // 🔑: the move is played, then the explanation and the line.
     await userEvent.click(screen.getByRole('button', { name: '🔑 פתרון' }));
-    expect(current()).toMatch(/g6/);
     expect(card()).toHaveTextContent(/🔑 הפתרון:.*עדיף:.*g6/);
     const explanation = screen.getByRole('region', { name: 'הסבר' });
     expect(explanation).toHaveTextContent(/האיום של היריב.*מט במסע אחד: .*♕xf7#/);
     expect(explanation).toHaveTextContent(/למה זה גרוע.*אחרי המסע שלך ליריב יש מט/);
     // One engine move per tap.
     await userEvent.click(screen.getByRole('button', { name: /המסע הבא.*1\/2/ }));
-    expect(current()).toMatch(/f3/);
     await userEvent.click(screen.getByRole('button', { name: /המסע הבא.*2\/2/ }));
-    expect(screen.getByRole('button', { name: 'סוף הקו' })).toBeDisabled();
+    // At the line's end, the way back to the analysis takes the main button's place.
+    expect(screen.queryByRole('button', { name: /המסע הבא/ })).toBeNull();
     // The result is kept for the daily review (A4.3): shown = a miss, after 3 hints.
     await waitFor(async () =>
       expect((await db.trainingItems.toArray()).map((i) => i.history)).toEqual([
         [expect.objectContaining({ result: 'wrong', hintsUsed: 3 })],
       ]),
     );
-    await userEvent.click(screen.getByRole('button', { name: 'חזרה למשחק' }));
-    expect(current()).toMatch(/f6/); // back on the mistake, the line gone
+    await userEvent.click(screen.getByRole('button', { name: 'חזרה לניתוח המשחק' }));
+    // Back where the user was: before the mistake, the line gone, the analysis controls back.
+    expect(current()).toMatch(/h5/);
+    expect(card()).toHaveTextContent(/מצא מסע טוב יותר/);
+    expect(screen.queryByText(/אימון/)).toBeNull();
     expect(screen.queryByText('קו המנוע')).toBeNull();
     // White's mate is the opponent's move: no card there.
     await userEvent.keyboard('{End}');

@@ -122,8 +122,6 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   const winPcts = line.map((_, i) => analysis.positionAt(i)?.winPct);
   const anyEval = winPcts.some((w) => w !== undefined);
 
-  useKeyboard(dispatch);
-
   const node = currentNode(nav);
   // Sounds on one step forward, and king marks at the end of a decided game (ADR-0012).
   useMoveSound(node, profile?.settings.sounds ?? true);
@@ -140,10 +138,37 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   // Grey arrow for the next move of the game; none in the user's own variation (lesson 10).
   const nextMove = next && !inFree ? next.uci : undefined;
   const ply = mainPly.get(nav.cursor);
+  // "Find a better move" (A4.2): the exercise on the position before the user's mistake.
+  const exercise = useExercise({
+    nav,
+    dispatch,
+    before: (fromId) => {
+      const p = mainPly.get(fromId);
+      return p === undefined ? undefined : analysis.positionAt(p);
+    },
+    playedUci: (mistakeId) => tree.nodes[mistakeId]?.uci ?? '',
+    onResult: (mistakeId, result, hints, tries) => {
+      const p = mainPly.get(mistakeId)!;
+      const best = analysis.positionAt(p - 1)?.bestUci;
+      void saveTraining({
+        game,
+        mistakePly: p,
+        line,
+        result,
+        hints,
+        tries,
+        solutionUci: best ? [best] : [],
+        tags: analysis.moveAt(p)?.tags ?? [],
+      });
+    },
+  });
   // Off the main line (a variation, the user's own moves, the engine's line) the engine
   // analyses the position on the board live (owner's request, A3.2).
   const liveAt = useLiveEval(
-    ply === undefined && analysis.run.kind !== 'unsupported' ? fen : undefined,
+    // Not while a try waits for its verdict: the engine is judging it then.
+    ply === undefined && analysis.run.kind !== 'unsupported' && !exercise.checking
+      ? fen
+      : undefined,
     LEVEL_NODES[level],
   );
   const evalOf = (n: TreeNode): PositionEval | undefined => {
@@ -194,32 +219,12 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
       ucis,
     };
   };
-  // "Find a better move" (A4.2): the exercise on the position before the user's mistake.
-  const exercise = useExercise({
-    nav,
-    dispatch,
-    before: (fromId) => {
-      const p = mainPly.get(fromId);
-      return p === undefined ? undefined : analysis.positionAt(p);
-    },
-    playedUci: (mistakeId) => tree.nodes[mistakeId]?.uci ?? '',
-    onResult: (mistakeId, result, hints, tries) => {
-      const p = mainPly.get(mistakeId)!;
-      const best = analysis.positionAt(p - 1)?.bestUci;
-      void saveTraining({
-        game,
-        mistakePly: p,
-        line,
-        result,
-        hints,
-        tries,
-        solutionUci: best ? [best] : [],
-        tags: analysis.moveAt(p)?.tags ?? [],
-      });
-    },
-  });
   const ex = exercise.state;
+  // Training mode (owner's request): while the exercise is on, the page looks different, the
+  // analysis controls step aside and the exercise sits right under the board.
   const exMistake = ex ? mistakeAt(mainPly.get(ex.mistakeId)) : undefined;
+  const training = ex !== null && exMistake !== undefined;
+  useKeyboard(dispatch, !training);
   const exHints = (() => {
     if (!ex) return undefined;
     const p = mainPly.get(ex.mistakeId)!;
@@ -249,9 +254,9 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   const offered = !ex && !nav.free && ply !== undefined ? mistakeAt(ply + 1) : undefined;
   // The mistake is a red arrow and the better move stays hidden until the exercise is done
   // (lesson 4: the mistake visible, the answer hidden; lesson 12).
-  const hideBest = offered !== undefined || exercise.trying;
+  const hideBest = offered !== undefined || ex?.phase === 'trying';
   const hintSquares =
-    exercise.trying && exHints && ex
+    ex?.phase === 'trying' && exHints
       ? [
           ...(ex.hints >= 2 ? [makeSquare(exHints.piece.square)] : []),
           ...(ex.hints >= 3 ? [makeSquare(exHints.target.square)] : []),
@@ -265,7 +270,15 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
 
   const top: Color = orientation === 'white' ? 'black' : 'white';
   return (
-    <section className={styles.page}>
+    <section className={styles.page} data-training={training || undefined}>
+      {training && (
+        <div className={styles.trainingBar}>
+          <span className={styles.trainingTitle}>🎯 {t('better.mode')}</span>
+          <button type="button" className={styles.trainingExit} onClick={exercise.back}>
+            ✕ {t('better.exit')}
+          </button>
+        </div>
+      )}
       <PlayerRow game={game} color={top} clock={clockAt(path, top)} />
       <div className={styles.boardBox} dir="ltr">
         <EvalBar winPct={here?.winPct} orientation={orientation} />
@@ -289,141 +302,150 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           marks={hintSquares}
           badge={badgeFor(nav.cursor)}
           kings={kings}
-          onMove={(from, to) =>
-            exercise.trying
-              ? void exercise.tryMove(node, from, to, chess960)
-              : dispatch({ type: 'move', from, to })
-          }
+          onMove={(from, to) => {
+            // While a try is on the board (being judged, or about to be taken back), no more moves.
+            if (ex?.phase === 'trying') {
+              if (exercise.trying) void exercise.tryMove(node, from, to, chess960);
+            } else dispatch({ type: 'move', from, to });
+          }}
         />
       </div>
       <PlayerRow game={game} color={orientation} clock={clockAt(path, orientation)} withResult />
-      <LevelRow
-        level={level}
-        onLevel={setLevel}
-        evalLabel={here ? evalText(here.eval) : undefined}
-        run={analysis.run}
-        onStop={analysis.stop}
-        onResume={analysis.resume}
-        onSummary={() => setSummaryClosedFor(null)}
-      />
-      <NavRow
-        onCommand={onCommand}
-        disabled={{
-          first: nav.cursor === tree.rootId,
-          prev: nav.cursor === tree.rootId,
-          next: !next,
-          last: !next,
-        }}
-      />
-      {/* One slot under the buttons: "what was better?", or the way back from a variation. */}
       {ex && exMistake ? (
-        ex.phase === 'trying' ? (
-          <BetterCard
-            {...exMistake}
-            mode="trying"
-            hints={
-              exHints
-                ? [exHints.idea, exHints.piece.line, exHints.target.line].slice(0, ex.hints)
-                : []
-            }
-            message={ex.message}
-            onHint={exercise.hint}
-            onReveal={exercise.reveal}
-            onBack={exercise.back}
-          />
-        ) : (
-          <BetterCard
-            {...exMistake}
-            mode="done"
-            result={ex.result!}
-            shown={ex.shown}
-            total={ex.continuation.length}
-            onNext={exercise.next}
-            onRetry={exercise.retry}
-            onBack={exercise.back}
-          />
-        )
-      ) : null}
-      {ex?.phase === 'done' && explanation && explanation.length > 0 && (
-        <ExplanationCard fields={explanation} />
-      )}
-      {ex ? null : offered ? (
-        <BetterCard
-          {...offered}
-          mode="offer"
-          onFind={() => exercise.start(line[ply! + 1]!.id, line[ply!]!.id)}
-        />
+        <>
+          {ex.phase === 'trying' ? (
+            <BetterCard
+              {...exMistake}
+              mode="trying"
+              hints={
+                exHints
+                  ? [exHints.idea, exHints.piece.line, exHints.target.line].slice(0, ex.hints)
+                  : []
+              }
+              message={ex.message}
+              onHint={exercise.hint}
+              onReveal={exercise.reveal}
+            />
+          ) : (
+            <BetterCard
+              {...exMistake}
+              mode="done"
+              result={ex.result!}
+              shown={ex.shown}
+              total={ex.continuation.length}
+              onNext={exercise.next}
+              onRetry={exercise.retry}
+              onBack={exercise.back}
+            />
+          )}
+          {ex.phase === 'done' && explanation && explanation.length > 0 && (
+            <ExplanationCard fields={explanation} />
+          )}
+        </>
       ) : (
-        nav.free && (
-          <button
-            type="button"
-            className={controls.secondary}
-            onClick={() => dispatch({ type: 'backToMain' })}
-          >
-            {t('game.backToMain')}
-          </button>
-        )
-      )}
-      {analysis.complete && (
-        <div className={styles.tabs} role="tablist" aria-label={t('game.tabs')}>
-          {(['moves', 'summary'] as const).map((name) => (
-            <button
-              key={name}
-              type="button"
-              role="tab"
-              className={styles.tab}
-              aria-selected={tab === name}
-              onClick={() => setTab(name)}
-            >
-              {t(`game.tab.${name}`)}
-            </button>
-          ))}
-        </div>
-      )}
-      {showSummaryTab ? (
-        <SummaryTab
-          analysis={analysis.complete!}
-          game={game}
-          line={line}
-          notation={notation}
-          onJump={(p) => {
-            // To the position before the moment, in the move list: before a mistake of the
-            // user's, "what was better?" waits there.
-            dispatch({ type: 'goto', id: line[p - 1]!.id });
-            setTab('moves');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-        />
-      ) : (
-        <MoveList
-          tree={tree}
-          free={nav.free}
-          cursor={nav.cursor}
-          notation={notation}
-          onSelect={(id) => dispatch({ type: 'goto', id })}
-          badgeOf={(id) => gradeAt(mainPly.get(id))}
-        />
-      )}
-      {/* Under the moves (A2.3); only once the engine has said something. */}
-      {anyEval && (
-        <figure className={styles.graphBox}>
-          <figcaption className={styles.graphCaption}>{t('game.graphCaption')}</figcaption>
-          <EvalGraph
-            winPcts={winPcts}
-            ply={ply}
-            orientation={orientation}
-            marks={analysis.complete?.keyMomentPlies.flatMap((p) => {
-              const kind = badgeOf(analysis.moveAt(p));
-              return kind ? [{ ply: p, kind }] : [];
-            })}
-            onSelect={(p) => {
-              const target = line[p];
-              if (target) dispatch({ type: 'goto', id: target.id });
+        <>
+          <LevelRow
+            level={level}
+            onLevel={setLevel}
+            evalLabel={here ? evalText(here.eval) : undefined}
+            run={analysis.run}
+            onStop={analysis.stop}
+            onResume={analysis.resume}
+            onSummary={() => setSummaryClosedFor(null)}
+          />
+          <NavRow
+            onCommand={onCommand}
+            disabled={{
+              first: nav.cursor === tree.rootId,
+              prev: nav.cursor === tree.rootId,
+              next: !next,
+              last: !next,
             }}
           />
-        </figure>
+          {/* One slot under the buttons: "find a better move", or the way back from a variation. */}
+          {offered ? (
+            <BetterCard
+              {...offered}
+              mode="offer"
+              onFind={() => {
+                exercise.start(line[ply! + 1]!.id, line[ply!]!.id);
+                // The board and the exercise under it fill the screen from its top.
+                window.scrollTo({ top: 0 });
+              }}
+            />
+          ) : (
+            nav.free && (
+              <button
+                type="button"
+                className={controls.secondary}
+                onClick={() => dispatch({ type: 'backToMain' })}
+              >
+                {t('game.backToMain')}
+              </button>
+            )
+          )}
+          {analysis.complete && (
+            <div className={styles.tabs} role="tablist" aria-label={t('game.tabs')}>
+              {(['moves', 'summary'] as const).map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  role="tab"
+                  className={styles.tab}
+                  aria-selected={tab === name}
+                  onClick={() => setTab(name)}
+                >
+                  {t(`game.tab.${name}`)}
+                </button>
+              ))}
+            </div>
+          )}
+          {showSummaryTab ? (
+            <SummaryTab
+              analysis={analysis.complete!}
+              game={game}
+              line={line}
+              notation={notation}
+              onJump={(p) => {
+                // To the position before the moment, in the move list: before a mistake of the
+                // user's, "find a better move" waits there.
+                dispatch({ type: 'goto', id: line[p - 1]!.id });
+                setTab('moves');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          ) : (
+            <MoveList
+              tree={tree}
+              free={nav.free}
+              cursor={nav.cursor}
+              notation={notation}
+              onSelect={(id) => dispatch({ type: 'goto', id })}
+              badgeOf={(id) => gradeAt(mainPly.get(id))}
+            />
+          )}
+          {/* Under the moves (A2.3); only once the engine has said something. */}
+          {anyEval && (
+            <figure className={styles.graphBox}>
+              <figcaption className={styles.graphCaption}>{t('game.graphCaption')}</figcaption>
+              <EvalGraph
+                winPcts={winPcts}
+                ply={ply}
+                orientation={orientation}
+                marks={analysis.complete?.keyMomentPlies.flatMap((p) => {
+                  const kind = badgeOf(analysis.moveAt(p));
+                  return kind ? [{ ply: p, kind }] : [];
+                })}
+                onSelect={(p) => {
+                  const target = line[p];
+                  if (target) dispatch({ type: 'goto', id: target.id });
+                }}
+              />
+            </figure>
+          )}
+        </>
       )}
-      {summaryOpen && (
+      {summaryOpen && !training && (
         <Summary
           analysis={analysis.complete!}
           userColor={game.userColor}
@@ -478,9 +500,16 @@ function PlayerRow({
   );
 }
 
-/** → next, ← previous, Home / End (like the mockup). Not while typing in a field. */
-function useKeyboard(dispatch: (a: { type: 'first' | 'prev' | 'next' | 'last' }) => void) {
+/**
+ * → next, ← previous, Home / End (like the mockup). Not while typing in a field, and not while
+ * training (the exercise leads the board then).
+ */
+function useKeyboard(
+  dispatch: (a: { type: 'first' | 'prev' | 'next' | 'last' }) => void,
+  enabled: boolean,
+) {
   useEffect(() => {
+    if (!enabled) return;
     const keys: Record<string, 'first' | 'prev' | 'next' | 'last'> = {
       ArrowRight: 'next',
       ArrowLeft: 'prev',
@@ -497,5 +526,5 @@ function useKeyboard(dispatch: (a: { type: 'first' | 'prev' | 'next' | 'last' })
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [dispatch]);
+  }, [dispatch, enabled]);
 }

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Line } from '../../services/explain/explain';
 import { t } from '../../i18n/t';
 import { ChessToken } from '../ChessToken';
@@ -63,6 +64,10 @@ export function BetterCard(
           onNext: () => void;
           onRetry: () => void;
           onBack: () => void;
+          /** The line-end button's text: back to the analysis, or the next exercise (A4.3). */
+          backLabel?: string;
+          /** One more button at the row's end, e.g. "to the game" in the daily review. */
+          extra?: ReactNode;
         }
     ),
 ) {
@@ -139,7 +144,7 @@ export function BetterCard(
       <div className={controls.row}>
         {atEnd ? (
           <button type="button" className={controls.primary} onClick={props.onBack}>
-            {t('better.back')}
+            {props.backLabel ?? t('better.back')}
           </button>
         ) : (
           <button type="button" className={controls.primary} onClick={props.onNext}>
@@ -149,6 +154,7 @@ export function BetterCard(
         <button type="button" className={controls.secondary} onClick={props.onRetry}>
           {t('better.retry')}
         </button>
+        {props.extra}
       </div>
     </section>
   );

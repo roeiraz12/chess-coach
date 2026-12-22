@@ -9,14 +9,14 @@ import { MoveList } from '../../components/MoveList/MoveList';
 import { badgeOf } from '../../components/GradeBadge/badges';
 import { Summary } from '../../components/Summary/Summary';
 import { SummaryTab } from '../../components/SummaryTab/SummaryTab';
-import { BetterCard, type BetterMove } from '../../components/BetterCard/BetterCard';
+import { BetterCard } from '../../components/BetterCard/BetterCard';
+import { betterMoveOf, exerciseExplanation } from './mistake';
 import { ExplanationCard } from '../../components/ExplanationCard/ExplanationCard';
-import { explain } from '../../services/explain/explain';
 import { NavRow, type NavCommand } from '../../components/NavRow/NavRow';
 import { EvalBar } from '../../components/EvalBar/EvalBar';
 import { LevelRow } from '../../components/LevelRow/LevelRow';
 import { EvalGraph } from '../../components/EvalGraph/EvalGraph';
-import { gradeMove, isMistakeOrWorse } from '../../services/analysis/grade';
+import { gradeMove } from '../../services/analysis/grade';
 import { evalText } from '../../services/analysis/format';
 import {
   currentNode,
@@ -26,10 +26,10 @@ import {
   nextNode,
   pathToCursor,
 } from '../../services/game/gameNav';
-import { destsOf, isCheck, playLine, turnOf } from '../../services/game/position';
+import { destsOf, isCheck, turnOf } from '../../services/game/position';
 import { rememberLastGame } from '../../services/game/lastGame';
 import { outcomeOf } from '../../services/library/library';
-import { clockText, displaySan } from '../../services/pgn/notation';
+import { clockText } from '../../services/pgn/notation';
 import { parseGames } from '../../services/pgn/parse';
 import { mainline, type GameTree, type TreeNode } from '../../services/pgn/tree';
 import { t, type StringKey } from '../../i18n/t';
@@ -46,12 +46,6 @@ import { kingMarksOf } from '../../components/Board/kingMarks';
 import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
 import styles from './GamePage.module.css';
-
-/** What the explanation card shows after an exercise. */
-const TRAINING_FIELDS = new Set(['why', 'idea', 'principle', 'question']);
-
-/** How much of the engine's line "what was better?" shows: 3 moves a side (A3). */
-const BETTER_PLIES = 6;
 
 /** The game screen (spec 6.1): board, navigation and the engine analysis. */
 export function GamePage() {
@@ -204,28 +198,17 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   // "What was better?" (A3): only on the user's own mistakes, from the position before them.
   // Whose move it was comes from the game now, not from the saved analysis: the user's color
   // can be set after the game was analysed.
-  const mistakeAt = (p: number | undefined): (BetterMove & { ucis: string[] }) | undefined => {
-    if (p === undefined || p === 0) return undefined;
-    const move = analysis.moveAt(p);
-    const before = line[p - 1]!;
-    const kind = badgeOf(move);
-    if (!move?.classification || !isMistakeOrWorse(move.classification) || !kind) return undefined;
-    if (game.userColor !== turnOf(before.fen)) return undefined;
-    // The engine's own move graded a mistake (evals from separate searches disagree): the card
-    // would compare the move with itself. The grade stays, Lichess-style (owner's decision).
-    if (move.playedUci === move.bestUci) return undefined;
-    const ucis = move.bestLineUci.slice(0, BETTER_PLIES);
-    const best = playLine(before, ucis.slice(0, 1), chess960, 'best')[0];
-    if (!best) return undefined;
-    return {
-      grade: kind,
-      played: displaySan(line[p]!.san, notation),
-      playedEval: evalText(move.evalAfter),
-      best: displaySan(best.san, notation),
-      bestEval: evalText(move.evalBefore),
-      ucis,
-    };
-  };
+  const mistakeAt = (p: number | undefined) =>
+    p === undefined
+      ? undefined
+      : betterMoveOf({
+          line,
+          ply: p,
+          move: analysis.moveAt(p),
+          userColor: game.userColor,
+          notation,
+          chess960,
+        });
   const ex = exercise.state;
   // Training mode (owner's request): while the exercise is on, the page looks different, the
   // analysis controls step aside and the exercise sits right under the board.
@@ -243,21 +226,15 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   const explanation = (() => {
     const p = ex?.phase === 'done' ? mainPly.get(ex.mistakeId) : undefined;
     if (p === undefined) return undefined;
-    const evalBefore = analysis.positionAt(p - 1);
-    const evalAfter = analysis.positionAt(p);
-    const move = analysis.moveAt(p);
-    if (!evalBefore || !evalAfter || !move) return undefined;
-    // The card under the exercise already shows the moves and their evals: from "why" down only
-    // (owner's feedback).
-    return explain({
-      before: line[p - 1]!,
-      played: line[p]!,
-      evalBefore,
-      evalAfter,
-      move,
+    return exerciseExplanation({
+      line,
+      ply: p,
+      move: analysis.moveAt(p),
+      evalBefore: analysis.positionAt(p - 1),
+      evalAfter: analysis.positionAt(p),
       notation,
       chess960,
-    }).filter((f) => TRAINING_FIELDS.has(f.field));
+    });
   })();
   // Offered before the mistake (owner's feedback): standing where the user is about to go wrong.
   const offered = !ex && !nav.free && ply !== undefined ? mistakeAt(ply + 1) : undefined;

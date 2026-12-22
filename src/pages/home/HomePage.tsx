@@ -1,0 +1,61 @@
+import { Link } from 'react-router';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useProfile } from '../../hooks/useProfile';
+import { t } from '../../i18n/t';
+import { DEFAULT_DAILY_LIMIT, loadSession, todaysQueue } from '../../services/training/daily';
+import controls from '../../components/controls.module.css';
+import pageStyles from '../Page.module.css';
+import styles from './HomePage.module.css';
+
+/**
+ * Home (spec 5.1). For now only the "exercises for today" card (A4.3, lesson 24); the rest of
+ * the page comes in A6 and says so.
+ */
+export function HomePage() {
+  return (
+    <section>
+      <h1 className={pageStyles.title}>{t('nav.home')}</h1>
+      <DailyCard />
+      <p className={pageStyles.muted}>{t('page.comingIn', { stage: 'A6' })}</p>
+    </section>
+  );
+}
+
+function DailyCard() {
+  const profile = useProfile();
+  const limit = profile?.settings.dailyLimit ?? DEFAULT_DAILY_LIMIT;
+  const queue = useLiveQuery(() => todaysQueue(limit), [limit]);
+  if (!queue) return null;
+  const open = loadSession();
+  const count = queue.due.length + queue.fresh.length;
+
+  let body;
+  if (open && !open.finishedAt)
+    body = (
+      <Link to="/train" className={controls.primary}>
+        {t('home.continue', { n: open.currentIndex + 1 })}
+      </Link>
+    );
+  else if (count > 0)
+    body = (
+      <>
+        <p className={styles.line}>
+          {count === 1 ? t('home.dailyOne') : t('home.dailyLeft', { n: count })}
+        </p>
+        <Link to="/train" className={controls.primary}>
+          {t('home.start')}
+        </Link>
+      </>
+    );
+  else
+    body = (
+      <p className={styles.line}>{queue.done > 0 ? t('home.dailyDone') : t('home.dailyEmpty')}</p>
+    );
+
+  return (
+    <section className={styles.card} aria-label={t('home.daily')}>
+      <h2 className={styles.title}>🎯 {t('home.daily')}</h2>
+      {body}
+    </section>
+  );
+}

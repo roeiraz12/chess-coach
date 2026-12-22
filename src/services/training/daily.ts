@@ -89,14 +89,18 @@ async function newMistakes(database: ChessCoachDb, known: Set<string>): Promise<
   return out;
 }
 
-/** How many are left for today, and which (due ones, then new mistakes). Nothing is written. */
+/**
+ * How many are left for today, and which (due ones, then new mistakes); `done` = practised
+ * today. Nothing is written.
+ */
 export async function todaysQueue(
   limit: number,
   database: ChessCoachDb = defaultDb,
   now: Date = new Date(),
-): Promise<{ due: TrainingItem[]; fresh: NewMistake[]; left: number }> {
+): Promise<{ due: TrainingItem[]; fresh: NewMistake[]; left: number; done: number }> {
   const items = (await database.trainingItems.toArray()).filter((i) => i.deletedAt === null);
-  const left = Math.max(0, limit - practisedToday(items, now).length);
+  const done = practisedToday(items, now).length;
+  const left = Math.max(0, limit - done);
   const end = tomorrow(now).toISOString();
   const due = items
     .filter((i) => i.srs.due < end && !i.history.some((h) => isToday(h.at, now)))
@@ -106,7 +110,7 @@ export async function todaysQueue(
     due.length < left
       ? (await newMistakes(database, new Set(items.map((i) => i.id)))).slice(0, left - due.length)
       : [];
-  return { due, fresh, left };
+  return { due, fresh, left, done };
 }
 
 // ---------- the session ----------
@@ -133,7 +137,10 @@ export function saveSession(s: TrainingSession | null): void {
   }
 }
 
-/** Today's session: the open one, or a new one from today's queue (new mistakes become items). */
+/**
+ * Today's session: the open one, or a new one from today's queue (new mistakes become items),
+ * or today's finished one when nothing is left.
+ */
 export async function startSession(
   limit: number,
   database: ChessCoachDb = defaultDb,
@@ -142,7 +149,8 @@ export async function startSession(
   const open = loadSession(now);
   if (open && !open.finishedAt) return open;
   const { due, fresh } = await todaysQueue(limit, database, now);
-  if (due.length + fresh.length === 0) return null;
+  // Nothing new: today's finished session (its summary), or nothing at all.
+  if (due.length + fresh.length === 0) return open;
   const at = now.toISOString();
   const created: TrainingItem[] = [];
   for (const m of fresh)

@@ -10,6 +10,7 @@ import { LibraryPage } from '../pages/library/LibraryPage';
 import { ImportPage } from '../pages/import/ImportPage';
 import { ImportWizard } from '../pages/import/ImportWizard';
 import { AnalysisPage } from '../pages/AnalysisPage';
+import { HomePage } from '../pages/home/HomePage';
 
 // Lab pages load the board and engine code, so they are split out of the main bundle.
 const LabIndex = lazy(() => import('../lab/LabIndex'));
@@ -20,13 +21,19 @@ const GamePage = lazy(() =>
   import('../pages/game/GamePage').then((m) => ({ default: m.GamePage })),
 );
 
+// The daily review uses the board too.
+const TrainPage = lazy(() =>
+  import('../pages/train/TrainPage').then((m) => ({ default: m.TrainPage })),
+);
+
 const lazyPage = (node: ReactNode) => <Suspense fallback={null}>{node}</Suspense>;
 
 export function AppRoutes() {
   return (
     <Routes>
       <Route element={<AppShell />}>
-        <Route index element={<StagePage title="nav.home" stage="A6" />} />
+        <Route index element={<HomePage />} />
+        <Route path="train" element={lazyPage(<TrainPage />)} />
         <Route path="library" element={<LibraryPage />} />
         <Route path="import" element={<ImportPage />} />
         <Route path="import/many" element={<ImportWizard />} />

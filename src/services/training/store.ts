@@ -13,7 +13,7 @@ import { newSrs, schedule } from './srs';
 /** How an exercise ended: found alone, found after hints, or the solution shown. */
 export type ExerciseResult = 'solved' | 'hinted' | 'revealed';
 
-const RESULT: Record<ExerciseResult, ReviewResult> = {
+export const REVIEW_RESULT: Record<ExerciseResult, ReviewResult> = {
   solved: 'correct',
   hinted: 'hint',
   revealed: 'wrong',
@@ -46,7 +46,7 @@ export async function saveTraining(
   const played = input.line[input.mistakePly]!;
   const id = await trainingItemId(before.fen, played.uci);
   const at = now.toISOString();
-  const entry = { at, result: RESULT[input.result], hintsUsed: input.hints };
+  const entry = { at, result: REVIEW_RESULT[input.result], hintsUsed: input.hints };
   return database.transaction('rw', database.trainingItems, async () => {
     const item = await database.trainingItems.get(id);
     const base: TrainingItem = item

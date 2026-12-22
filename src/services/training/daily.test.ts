@@ -3,7 +3,15 @@ import { ChessCoachDb } from '../../db/db';
 import type { Game, GameAnalysis } from '../../model/types';
 import { parseGames } from '../pgn/parse';
 import { mainline } from '../pgn/tree';
-import { advance, loadSession, skipItem, startSession, todaysQueue, withResult } from './daily';
+import {
+  advance,
+  loadSession,
+  saveSession,
+  skipItem,
+  startSession,
+  todaysQueue,
+  withResult,
+} from './daily';
 import { saveTraining } from './store';
 
 let n = 0;
@@ -92,6 +100,12 @@ describe('the daily review', () => {
     // Finished: today has nothing more, and the item is not offered again as new.
     const done = advance(withResult(s, s.itemIds[0]!, 'correct'), now);
     expect(done.finishedAt).toBeDefined();
+    saveSession(done);
+    await database.trainingItems.update(s.itemIds[0]!, {
+      history: [{ at: now.toISOString(), result: 'correct', hintsUsed: 0 }],
+    });
+    // Nothing left: today's finished session comes back, for its summary.
+    expect((await startSession(5, database, now))?.finishedAt).toBe(done.finishedAt);
     // Yesterday's session is dropped.
     expect(loadSession(new Date('2026-12-23T08:00:00'))).toBeNull();
   });

@@ -21,7 +21,7 @@ describe('LevelRow', () => {
     expect(screen.getByRole('button', { name: /פשוט יותר/ })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: /עמוק יותר/ }));
     expect(onLevel).toHaveBeenCalledWith('balanced');
-    expect(screen.getByText('מהיר')).toBeInTheDocument();
+    expect(screen.getByText('רמת ניתוח: מהיר')).toBeInTheDocument();
   });
 
   it('shows progress and stops when the middle is pressed', async () => {

@@ -88,7 +88,14 @@ export function BetterCard(
   if (props.mode === 'trying') {
     return (
       <section className={styles.card} aria-label={t('better.title')}>
-        <span className={`${styles.line} ${styles.best}`}>{t('better.prompt')}</span>
+        {/* The last try's word takes the prompt's place: one line, nothing jumps (owner's ask). */}
+        <p
+          className={`${styles.line} ${styles.best} ${styles.message}`}
+          data-kind={props.message}
+          role="status"
+        >
+          {props.message ? t(`better.message.${props.message}`) : t('better.prompt')}
+        </p>
         {playedLine}
         {props.hints.map((hint, i) => (
           <p key={i} className={styles.hint}>
@@ -101,10 +108,6 @@ export function BetterCard(
             </span>
           </p>
         ))}
-        {/* Always there, so a word appearing does not push the buttons down. */}
-        <p className={styles.message} data-kind={props.message} role="status">
-          {props.message ? t(`better.message.${props.message}`) : ''}
-        </p>
         <div className={controls.row}>
           <button
             type="button"

@@ -40,8 +40,6 @@
 
 .message {
   margin: 0;
-  font-weight: 600;
-  min-block-size: 1.5em;
 }
 
 .message[data-kind='wrong'],

@@ -187,7 +187,8 @@ describe('game screen', () => {
     await userEvent.click(screen.getByRole('button', { name: '🔑 פתרון' }));
     expect(card()).toHaveTextContent(/🔑 הפתרון:.*עדיף:.*g6/);
     const explanation = screen.getByRole('region', { name: 'הסבר' });
-    expect(explanation).toHaveTextContent(/האיום של היריב.*מט במסע אחד: .*♕xf7#/);
+    // From "why" down only: the card above already shows the moves and evals.
+    expect(explanation).not.toHaveTextContent(/האיום של היריב|סיכויי הניצחון|מומלץ/);
     expect(explanation).toHaveTextContent(/למה זה גרוע.*אחרי המסע שלך ליריב יש מט/);
     // One engine move per tap.
     await userEvent.click(screen.getByRole('button', { name: /המסע הבא.*1\/2/ }));

@@ -74,7 +74,7 @@ export function LevelRow({
       </button>
       <button type="button" className={styles.middle} disabled={!action} onClick={action}>
         <span className={styles.level}>
-          {t(`level.${level}` as StringKey)}
+          {t('level.label', { level: t(`level.${level}` as StringKey) })}
           {run.kind === 'running' && evalLabel && (
             <>
               {' · '}

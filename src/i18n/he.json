@@ -118,6 +118,7 @@
   "level.fast": "מהיר",
   "level.balanced": "רגיל",
   "level.deep": "עמוק",
+  "level.label": "רמת ניתוח: {level}",
   "analysis.simpler": "פשוט יותר",
   "analysis.deeper": "עמוק יותר",
   "analysis.progress": "מנתח {done}/{total} · עצור",

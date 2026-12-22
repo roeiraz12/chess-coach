@@ -151,8 +151,8 @@
 
 .trainingTitle {
   flex: 1;
-  font-weight: 700;
-  font-size: var(--font-size-body);
+  font-weight: 800;
+  font-size: var(--font-size-title);
   color: #8a5a12;
 }
 

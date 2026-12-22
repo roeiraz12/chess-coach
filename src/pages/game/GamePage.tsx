@@ -47,6 +47,9 @@ import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
 import styles from './GamePage.module.css';
 
+/** What the explanation card shows after an exercise. */
+const TRAINING_FIELDS = new Set(['why', 'idea', 'principle', 'question']);
+
 /** How much of the engine's line "what was better?" shows: 3 moves a side (A3). */
 const BETTER_PLIES = 6;
 
@@ -240,6 +243,8 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
     const evalAfter = analysis.positionAt(p);
     const move = analysis.moveAt(p);
     if (!evalBefore || !evalAfter || !move) return undefined;
+    // The card under the exercise already shows the moves and their evals: from "why" down only
+    // (owner's feedback).
     return explain({
       before: line[p - 1]!,
       played: line[p]!,
@@ -248,7 +253,7 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
       move,
       notation,
       chess960,
-    });
+    }).filter((f) => TRAINING_FIELDS.has(f.field));
   })();
   // Offered before the mistake (owner's feedback): standing where the user is about to go wrong.
   const offered = !ex && !nav.free && ply !== undefined ? mistakeAt(ply + 1) : undefined;

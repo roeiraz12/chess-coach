@@ -1,0 +1,188 @@
+import { useState } from 'react';
+import type { Dispatch } from 'react';
+import type { PositionEval } from '../../model/types';
+import type { NavAction, NavState } from '../../services/game/gameNav';
+import { playUserMove } from '../../services/game/position';
+import { engineService, type EngineService } from '../../services/engine/engineService';
+import { TRAINING } from '../../services/engine/config';
+import { judgeByEval, judgeKnown, type Verdict } from '../../services/training/judge';
+import type { TreeNode } from '../../services/pgn/tree';
+
+import type { ExerciseResult } from '../../services/training/store';
+
+export type { ExerciseResult };
+
+export interface ExerciseState {
+  /** The user's mistake (a main-line node) and the position before it. */
+  mistakeId: string;
+  fromId: string;
+  phase: 'trying' | 'done';
+  result?: ExerciseResult;
+  hints: number;
+  message?: 'played' | 'wrong' | 'checking';
+  /** A wrong try: the board's frame flashes red. */
+  flash: boolean;
+  /** The move that solved it, then the engine's line after it. */
+  solvedUci?: string;
+  continuation: string[];
+  shown: number;
+  tries: number;
+}
+
+interface Options {
+  nav: NavState;
+  dispatch: Dispatch<NavAction>;
+  /** The engine's result in the position before the mistake. */
+  before: (fromId: string) => PositionEval | undefined;
+  /** The move played in the game there (the mistake). */
+  playedUci: (mistakeId: string) => string;
+  onResult?: (mistakeId: string, result: ExerciseResult, hints: number, tries: number) => void;
+  engine?: Pick<EngineService, 'analyse'>;
+}
+
+const FLASH_MS = 600;
+const MAX_LINE = 5;
+
+/**
+ * "Find a better move" (spec 4.3, A4.2) on the board: start, a try judged by the saved lines or
+ * the engine (A4.2 task 1), graded hints, the solution, then the engine's line one move a tap.
+ * A wrong try is played for a moment and taken back (lesson 13); the frame says how it went
+ * (lesson 16). The result goes to `onResult` once per solve.
+ */
+export function useExercise({ nav, dispatch, before, playedUci, onResult, engine }: Options) {
+  const [state, setState] = useState<ExerciseState | null>(null);
+  const inFree = nav.free?.nodes.some((n) => n.id === nav.cursor) ?? false;
+  const active =
+    state !== null &&
+    ((nav.cursor === state.fromId && !nav.free) || (nav.free?.fromId === state.fromId && inFree));
+  const trying = active && state.phase === 'trying' && nav.cursor === state.fromId;
+
+  function start(mistakeId: string, fromId: string) {
+    setState({
+      mistakeId,
+      fromId,
+      phase: 'trying',
+      hints: 0,
+      flash: false,
+      continuation: [],
+      shown: 0,
+      tries: 0,
+    });
+    dispatch({ type: 'backToMain' });
+    dispatch({ type: 'goto', id: fromId });
+  }
+
+  function finish(s: ExerciseState, result: ExerciseResult, uci: string, continuation: string[]) {
+    setState({
+      ...s,
+      phase: 'done',
+      result,
+      message: undefined,
+      solvedUci: uci,
+      continuation: continuation.slice(0, MAX_LINE),
+      shown: 0,
+    });
+    onResult?.(s.mistakeId, result, s.hints, s.tries);
+  }
+
+  async function tryMove(fromNode: TreeNode, from: string, to: string, chess960: boolean) {
+    if (!state || !trying) return;
+    const node = playUserMove(fromNode, from, to, chess960, 'try');
+    const position = before(state.fromId);
+    if (!node || !position) return;
+    const s = { ...state, tries: state.tries + 1 };
+    const mover = fromNode.fen.split(' ')[1] === 'b' ? 'black' : 'white';
+    let verdict: Verdict | undefined = judgeKnown(
+      position,
+      node.uci,
+      playedUci(s.mistakeId),
+      mover,
+    );
+    let continuation =
+      position.lines?.find((l) => l.uciMoves[0] === node.uci)?.uciMoves.slice(1) ?? [];
+    if (node.uci === position.bestUci) continuation = position.lineUci.slice(1);
+    if (!verdict) {
+      const service = engine ?? (typeof Worker === 'undefined' ? undefined : engineService());
+      if (service) {
+        setState({ ...s, message: 'checking' });
+        try {
+          const r = await service.analyse(node.fen, {
+            nodes: TRAINING.tryNodes,
+            priority: 'foreground',
+          });
+          const top = r.lines[0];
+          verdict = top ? judgeByEval(position, top.eval, mover) : 'wrong';
+          continuation = top?.uciMoves ?? [];
+        } catch {
+          verdict = 'wrong';
+        }
+      } else verdict = 'wrong';
+    }
+
+    if (verdict === 'played') {
+      setState({ ...s, message: 'played', flash: true });
+      setTimeout(() => setState((c) => (c ? { ...c, flash: false } : c)), FLASH_MS);
+      return;
+    }
+    dispatch({ type: 'move', from, to });
+    if (verdict === 'correct') {
+      finish(s, s.hints > 0 ? 'hinted' : 'solved', node.uci, continuation);
+      return;
+    }
+    // Wrong: played for a moment, then taken back (lesson 13).
+    setState({ ...s, message: 'wrong', flash: true });
+    setTimeout(() => {
+      dispatch({ type: 'backToMain' });
+      setState((c) => (c ? { ...c, flash: false } : c));
+    }, FLASH_MS);
+  }
+
+  function hint() {
+    if (state && state.hints < 3)
+      setState({ ...state, hints: state.hints + 1, message: undefined });
+  }
+
+  function reveal() {
+    if (!state) return;
+    const position = before(state.fromId);
+    if (!position?.bestUci) return;
+    dispatch({ type: 'line', ucis: [position.bestUci], fromId: state.fromId });
+    finish(state, 'revealed', position.bestUci, position.lineUci.slice(1));
+  }
+
+  function next() {
+    if (!state?.solvedUci || state.shown >= state.continuation.length) return;
+    const shown = state.shown + 1;
+    setState({ ...state, shown });
+    dispatch({
+      type: 'line',
+      ucis: [state.solvedUci, ...state.continuation.slice(0, shown)],
+      fromId: state.fromId,
+    });
+    dispatch({ type: 'last' });
+  }
+
+  function retry() {
+    if (state) start(state.mistakeId, state.fromId);
+  }
+
+  function back() {
+    if (!state) return;
+    const { mistakeId } = state;
+    setState(null);
+    dispatch({ type: 'backToMain' });
+    dispatch({ type: 'goto', id: mistakeId });
+  }
+
+  return {
+    state: active ? state : null,
+    trying,
+    start,
+    tryMove,
+    hint,
+    reveal,
+    next,
+    retry,
+    back,
+  };
+}

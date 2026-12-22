@@ -1,0 +1,98 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { useReducer } from 'react';
+import type { PositionEval } from '../../model/types';
+import { initialNav, navReducer } from '../../services/game/gameNav';
+import { winPct } from '../../services/engine/uci';
+import { parseGames } from '../../services/pgn/parse';
+import { mainline } from '../../services/pgn/tree';
+import type { AnalyseOptions } from '../../services/engine/engineService';
+import { useExercise } from './useExercise';
+
+// 1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6?? (the user is Black).
+const [game] = parseGames('1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0');
+if (!game?.ok) throw new Error('parse');
+const line = mainline(game.tree);
+const from = line[5]!; // after 3. Qh5
+const mistake = line[6]!; // 3... Nf6
+const cp = (value: number) => ({ kind: 'cp' as const, value });
+const before: PositionEval = {
+  ply: 5,
+  bestUci: 'g7g6',
+  lineUci: ['g7g6', 'h5f3'],
+  eval: cp(0),
+  winPct: winPct(cp(0)),
+  depth: 12,
+  lines: [
+    { uciMoves: ['g7g6', 'h5f3'], eval: cp(0) },
+    { uciMoves: ['d8e7', 'f1e2'], eval: cp(30) }, // close enough for Black
+    { uciMoves: ['g8f6', 'h5f7'], eval: { kind: 'mate', value: 1 } },
+  ],
+};
+
+function setup(engine?: { analyse: (fen: string, o: AnalyseOptions) => Promise<never> }) {
+  const onResult = vi.fn();
+  const hook = renderHook(() => {
+    const [nav, dispatch] = useReducer(navReducer, null, () =>
+      initialNav(game!.ok ? game!.tree : (null as never), false),
+    );
+    const ex = useExercise({
+      nav,
+      dispatch,
+      before: () => before,
+      playedUci: () => mistake.uci,
+      onResult,
+      engine: engine as never,
+    });
+    return { nav, ex };
+  });
+  act(() => hook.result.current.ex.start(mistake.id, from.id));
+  return { ...hook, onResult };
+}
+
+describe('the "find a better move" exercise', () => {
+  it('answers the played move with its own word, without playing it', async () => {
+    const { result } = setup();
+    await act(() => result.current.ex.tryMove(from, 'g8', 'f6', false));
+    expect(result.current.ex.state?.message).toBe('played');
+    expect(result.current.nav.cursor).toBe(from.id);
+  });
+
+  it('plays a wrong move for a moment, then takes it back', async () => {
+    const { result } = setup(); // no engine: a move outside the saved lines counts as wrong
+    await act(() => result.current.ex.tryMove(from, 'a7', 'a6', false));
+    expect(result.current.ex.state?.message).toBe('wrong');
+    expect(result.current.nav.free?.nodes[0]?.uci).toBe('a7a6');
+    await waitFor(() => expect(result.current.nav.free).toBeNull(), { timeout: 2000 });
+    expect(result.current.nav.cursor).toBe(from.id);
+  });
+
+  it('accepts a move close to the best one from the saved lines, and reports the result', async () => {
+    const { result, onResult } = setup();
+    await act(() => result.current.ex.tryMove(from, 'd8', 'e7', false));
+    expect(result.current.ex.state).toMatchObject({
+      phase: 'done',
+      result: 'solved',
+      continuation: ['f1e2'],
+    });
+    expect(onResult).toHaveBeenCalledWith(mistake.id, 'solved', 0, 1);
+  });
+
+  it('asks the engine about any other move', async () => {
+    const analyse = vi.fn(() =>
+      Promise.resolve({
+        bestmove: 'f1e2',
+        lines: [{ uciMoves: ['f1e2'], eval: cp(10) }],
+        depth: 10,
+      }),
+    );
+    const { result, onResult } = setup({ analyse } as never);
+    act(() => result.current.ex.hint());
+    await act(() => result.current.ex.tryMove(from, 'd8', 'f6', false));
+    expect(analyse).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ priority: 'foreground' }),
+    );
+    expect(result.current.ex.state?.result).toBe('hinted');
+    expect(onResult).toHaveBeenCalledWith(mistake.id, 'hinted', 1, 1);
+  });
+});

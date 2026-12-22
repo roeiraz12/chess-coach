@@ -25,3 +25,51 @@
   font-weight: 700;
   font-size: var(--font-size-body);
 }
+
+.hint {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: 0.9375rem;
+}
+
+.hintNumber {
+  flex: none;
+  inline-size: 1.4em;
+  block-size: 1.4em;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-size: 0.75rem;
+  display: grid;
+  place-items: center;
+}
+
+.message {
+  margin: 0;
+  font-weight: 600;
+}
+
+.message[data-kind='wrong'],
+.message[data-kind='played'] {
+  color: #c4302b;
+}
+
+.message[data-kind='checking'] {
+  color: var(--color-text-muted);
+}
+
+.result {
+  font-weight: 700;
+  font-size: var(--font-size-body);
+}
+
+.result[data-result='solved'],
+.result[data-result='hinted'] {
+  color: #3f8a6e;
+}
+
+.result[data-result='revealed'] {
+  color: var(--color-text-muted);
+}

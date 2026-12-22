@@ -3,11 +3,13 @@
  * computer and look on the phone (lesson 20). Loading merges: nothing is overwritten that is
  * as good or better, and the same game is never added twice (same id = same PGN, ADR-0005).
  *
+ * Training items (A4.2) travel too: one per position and wrong move, merged by their results.
+ *
  * Not in the file: the analysis queue (each device has its own), the settings and the
  * import history. Deleted games stay out.
  */
 import { db as defaultDb, type ChessCoachDb } from '../../db/db';
-import type { Game, GameAnalysis } from '../../model/types';
+import type { Game, GameAnalysis, TrainingItem } from '../../model/types';
 
 export const TRANSFER_FORMAT = 'chess-coach-transfer';
 export const TRANSFER_VERSION = 1;
@@ -18,6 +20,8 @@ export interface TransferFile {
   exportedAt: string;
   games: Game[];
   analyses: GameAnalysis[];
+  /** From A4.2; older files have none. */
+  trainingItems?: TrainingItem[];
 }
 
 export interface LoadResult {
@@ -25,6 +29,7 @@ export interface LoadResult {
   gamesKnown: number;
   analysesAdded: number;
   analysesImproved: number;
+  trainingItemsAdded: number;
 }
 
 export class TransferError extends Error {
@@ -41,12 +46,14 @@ export async function exportTransfer(
   const games = (await database.games.toArray()).filter((g) => g.deletedAt === null);
   const ids = new Set(games.map((g) => g.id));
   const analyses = (await database.analyses.toArray()).filter((a) => ids.has(a.gameId));
+  const trainingItems = (await database.trainingItems.toArray()).filter((t) => !t.deletedAt);
   return {
     format: TRANSFER_FORMAT,
     version: TRANSFER_VERSION,
     exportedAt: now.toISOString(),
     games,
     analyses,
+    trainingItems,
   };
 }
 
@@ -88,9 +95,11 @@ export async function loadTransfer(
     gamesKnown: 0,
     analysesAdded: 0,
     analysesImproved: 0,
+    trainingItemsAdded: 0,
   };
 
-  await database.transaction('rw', [database.games, database.analyses, database.jobs], async () => {
+  const tables = [database.games, database.analyses, database.jobs, database.trainingItems];
+  await database.transaction('rw', tables, async () => {
     // Games: a game already here (by id or PGN hash, even if deleted here) is left as it is.
     const valid = file.games.filter((g) => g?.id && g.pgnOriginal && g.pgnHash && !g.deletedAt);
     const known = new Set(
@@ -148,6 +157,28 @@ export async function loadTransfer(
       .toArray();
     const waiting = jobs.filter((j) => j.status === 'queued' || j.status === 'failed');
     await database.jobs.bulkPut(waiting.map((j) => ({ ...j, status: 'done' as const })));
+
+    // Training items: new ones are added; the same item gets the results it is missing, and the
+    // schedule of whichever side practised it last.
+    const items = (file.trainingItems ?? []).filter((t) => t?.id && Array.isArray(t.history));
+    const mine = await database.trainingItems.bulkGet(items.map((t) => t.id));
+    const merged: TrainingItem[] = [];
+    items.forEach((t, i) => {
+      const here = mine[i];
+      if (!here) {
+        result.trainingItemsAdded++;
+        merged.push(t);
+        return;
+      }
+      const seen = new Set(here.history.map((h) => h.at));
+      const history = [...here.history, ...t.history.filter((h) => !seen.has(h.at))].sort((a, b) =>
+        a.at.localeCompare(b.at),
+      );
+      if (history.length === here.history.length) return;
+      const newer = t.updatedAt > here.updatedAt ? t : here;
+      merged.push({ ...newer, history });
+    });
+    await database.trainingItems.bulkPut(merged);
   });
   return result;
 }

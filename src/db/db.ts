@@ -2,6 +2,7 @@ import { Dexie, type EntityTable } from 'dexie';
 import type {
   AnalysisJob,
   Game,
+  TrainingItem,
   GameAnalysis,
   ImportBatch,
   LocalProfile,
@@ -16,6 +17,8 @@ import type {
  *
  * Schema v2 (A2): analyses (one per game and level) and jobs (the background queue).
  *
+ * Schema v3 (A4.2): trainingItems, one per position and wrong move (spec 4.4), with its results.
+ *
  * Changing the schema later: add a new `this.version(n)` below the last one;
  * never edit an old version, or existing users lose their data.
  */
@@ -25,6 +28,7 @@ export class ChessCoachDb extends Dexie {
   settings!: EntityTable<LocalProfile, 'id'>;
   analyses!: EntityTable<GameAnalysis, 'id'>;
   jobs!: EntityTable<AnalysisJob, 'id'>;
+  trainingItems!: EntityTable<TrainingItem, 'id'>;
 
   constructor(name = 'chess-coach') {
     super(name);
@@ -38,6 +42,9 @@ export class ChessCoachDb extends Dexie {
     this.version(2).stores({
       analyses: 'id, gameId, [gameId+profile]',
       jobs: 'id, gameId, status, priority',
+    });
+    this.version(3).stores({
+      trainingItems: 'id, positionKey, sourceGameId, srs.due',
     });
   }
 }

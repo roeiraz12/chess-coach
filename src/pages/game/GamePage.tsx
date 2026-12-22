@@ -37,6 +37,10 @@ import type { AnalysisProfile, Color, Game, PositionEval } from '../../model/typ
 import { LEVEL_NODES } from '../../services/engine/config';
 import { useGameAnalysis } from './useGameAnalysis';
 import { useLiveEval } from './useLiveEval';
+import { useExercise } from './useExercise';
+import { hintsFor } from '../../services/training/hints';
+import { saveTraining } from '../../services/training/store';
+import { makeSquare } from 'chessops/util';
 import { useMoveSound } from '../../hooks/useMoveSound';
 import { kingMarksOf } from '../../components/Board/kingMarks';
 import controls from '../../components/controls.module.css';
@@ -190,18 +194,42 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
       ucis,
     };
   };
-  // Showing the better line: from the position before the mistake, `shown` engine moves so far.
-  const [betterLine, setBetterLine] = useState<{ mistakeId: string; shown: number } | null>(null);
-  const betterFrom = betterLine ? line[mainPly.get(betterLine.mistakeId)! - 1] : undefined;
-  const showing =
-    betterLine && betterFrom
-      ? (nav.cursor === betterFrom.id && !nav.free) ||
-        (nav.free?.engine === true && nav.free.fromId === betterFrom.id && inFree)
-      : false;
-  const shownMistake = showing ? mistakeAt(mainPly.get(betterLine!.mistakeId)) : undefined;
-  // The explanation card (A4.1) once the better move is shown.
+  // "Find a better move" (A4.2): the exercise on the position before the user's mistake.
+  const exercise = useExercise({
+    nav,
+    dispatch,
+    before: (fromId) => {
+      const p = mainPly.get(fromId);
+      return p === undefined ? undefined : analysis.positionAt(p);
+    },
+    playedUci: (mistakeId) => tree.nodes[mistakeId]?.uci ?? '',
+    onResult: (mistakeId, result, hints, tries) => {
+      const p = mainPly.get(mistakeId)!;
+      const best = analysis.positionAt(p - 1)?.bestUci;
+      void saveTraining({
+        game,
+        mistakePly: p,
+        line,
+        result,
+        hints,
+        tries,
+        solutionUci: best ? [best] : [],
+        tags: analysis.moveAt(p)?.tags ?? [],
+      });
+    },
+  });
+  const ex = exercise.state;
+  const exMistake = ex ? mistakeAt(mainPly.get(ex.mistakeId)) : undefined;
+  const exHints = (() => {
+    if (!ex) return undefined;
+    const p = mainPly.get(ex.mistakeId)!;
+    const position = analysis.positionAt(p - 1);
+    return position ? hintsFor(line[p - 1]!.fen, position) : undefined;
+  })();
+  // The explanation card (A4.1), only once the exercise is done: after a try found the move or
+  // the user asked for it (spec 6.3: never before).
   const explanation = (() => {
-    const p = showing ? mainPly.get(betterLine!.mistakeId) : undefined;
+    const p = ex?.phase === 'done' ? mainPly.get(ex.mistakeId) : undefined;
     if (p === undefined) return undefined;
     const evalBefore = analysis.positionAt(p - 1);
     const evalAfter = analysis.positionAt(p);
@@ -218,26 +246,17 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
     });
   })();
   // Offered before the mistake (owner's feedback): standing where the user is about to go wrong.
-  const offered = !showing && !nav.free && ply !== undefined ? mistakeAt(ply + 1) : undefined;
-  // Before the tap the mistake is a red arrow and the better move stays hidden (lesson 12:
-  // do not give the answer away); after it, both arrows, until the line is played.
-  const atMistakeStart = showing && betterLine?.shown === 0 && !nav.free;
-
-  function showBetter(mistakeId: string, shown: number, ucis: string[]) {
-    const fromId = line[mainPly.get(mistakeId)! - 1]!.id;
-    setBetterLine({ mistakeId, shown });
-    if (shown === 0) dispatch({ type: 'goto', id: fromId });
-    else {
-      dispatch({ type: 'line', ucis: ucis.slice(0, shown), fromId });
-      dispatch({ type: 'last' });
-    }
-  }
-
-  function backFromBetter(mistakeId: string) {
-    setBetterLine(null);
-    dispatch({ type: 'backToMain' });
-    dispatch({ type: 'goto', id: mistakeId });
-  }
+  const offered = !ex && !nav.free && ply !== undefined ? mistakeAt(ply + 1) : undefined;
+  // The mistake is a red arrow and the better move stays hidden until the exercise is done
+  // (lesson 4: the mistake visible, the answer hidden; lesson 12).
+  const hideBest = offered !== undefined || exercise.trying;
+  const hintSquares =
+    exercise.trying && exHints && ex
+      ? [
+          ...(ex.hints >= 2 ? [makeSquare(exHints.piece.square)] : []),
+          ...(ex.hints >= 3 ? [makeSquare(exHints.target.square)] : []),
+        ]
+      : undefined;
 
   function onCommand(cmd: NavCommand) {
     if (cmd === 'flip') setOrientation((o) => (o === 'white' ? 'black' : 'white'));
@@ -258,11 +277,23 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           dests={dests}
           lastMove={node.uci || undefined}
           nextMove={nextMove}
-          nextMoveBad={offered !== undefined || atMistakeStart}
-          bestMove={offered ? undefined : bestMove}
+          nextMoveBad={hideBest}
+          bestMove={hideBest ? undefined : bestMove}
+          frame={
+            ex?.flash
+              ? 'wrong'
+              : ex?.phase === 'done' && ex.result !== 'revealed'
+                ? 'correct'
+                : undefined
+          }
+          marks={hintSquares}
           badge={badgeFor(nav.cursor)}
           kings={kings}
-          onMove={(from, to) => dispatch({ type: 'move', from, to })}
+          onMove={(from, to) =>
+            exercise.trying
+              ? void exercise.tryMove(node, from, to, chess960)
+              : dispatch({ type: 'move', from, to })
+          }
         />
       </div>
       <PlayerRow game={game} color={orientation} clock={clockAt(path, orientation)} withResult />
@@ -285,24 +316,42 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
         }}
       />
       {/* One slot under the buttons: "what was better?", or the way back from a variation. */}
-      {shownMistake && betterLine ? (
-        <BetterCard
-          {...shownMistake}
-          mode="show"
-          shown={betterLine.shown}
-          total={shownMistake.ucis.length}
-          onNext={() => showBetter(betterLine.mistakeId, betterLine.shown + 1, shownMistake.ucis)}
-          onBack={() => backFromBetter(betterLine.mistakeId)}
-        />
+      {ex && exMistake ? (
+        ex.phase === 'trying' ? (
+          <BetterCard
+            {...exMistake}
+            mode="trying"
+            hints={
+              exHints
+                ? [exHints.idea, exHints.piece.line, exHints.target.line].slice(0, ex.hints)
+                : []
+            }
+            message={ex.message}
+            onHint={exercise.hint}
+            onReveal={exercise.reveal}
+            onBack={exercise.back}
+          />
+        ) : (
+          <BetterCard
+            {...exMistake}
+            mode="done"
+            result={ex.result!}
+            shown={ex.shown}
+            total={ex.continuation.length}
+            onNext={exercise.next}
+            onRetry={exercise.retry}
+            onBack={exercise.back}
+          />
+        )
       ) : null}
-      {shownMistake && explanation && explanation.length > 0 && (
+      {ex?.phase === 'done' && explanation && explanation.length > 0 && (
         <ExplanationCard fields={explanation} />
       )}
-      {shownMistake && betterLine ? null : offered ? (
+      {ex ? null : offered ? (
         <BetterCard
           {...offered}
           mode="offer"
-          onShow={() => showBetter(line[ply! + 1]!.id, 0, [])}
+          onFind={() => exercise.start(line[ply! + 1]!.id, line[ply!]!.id)}
         />
       ) : (
         nav.free && (

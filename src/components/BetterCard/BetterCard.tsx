@@ -1,3 +1,4 @@
+import type { Line } from '../../services/explain/explain';
 import { t } from '../../i18n/t';
 import { ChessToken } from '../ChessToken';
 import { GradeBadge } from '../GradeBadge/GradeBadge';
@@ -15,20 +16,52 @@ export interface BetterMove {
   bestEval: string;
 }
 
+/** A line of text with chess tokens left to right (lesson 3). */
+function Sentence({ line }: { line: Line }) {
+  return (
+    <>
+      {line.map((part, i) =>
+        typeof part === 'string' ? (
+          <span key={i}>{part}</span>
+        ) : (
+          <ChessToken key={i}>{part.token}</ChessToken>
+        ),
+      )}
+    </>
+  );
+}
+
 /**
- * "What was better?" on the user's own mistake (A3, owner's feedback: one tap must not play
- * a whole line at once, or nothing is learned).
+ * "Find a better move" on the user's own mistake (spec 4.3, A4.2), in the position before it.
+ * The mistake stays visible (lesson 4: a red arrow on the board); the answer is hidden until a
+ * try finds it or the user asks for it (🔑).
  *
- * - offer: standing on the mistake. Says what it was, and offers the better move.
- * - show: back at the position before the mistake. Compares the two moves (the board shows
- *   the played move grey and the better one blue), and plays the engine's line one move per
- *   tap: "next move (k of n)".
+ * - offer: what the mistake was, and "find a better move".
+ * - trying: what to do, the hints taken so far, and the last try's word; hint / 🔑 / back.
+ * - done: found (with or without hints) or shown; the better move against the played one,
+ *   the engine's line one move per tap, try again, back.
  */
 export function BetterCard(
   props: BetterMove &
     (
-      | { mode: 'offer'; onShow: () => void }
-      | { mode: 'show'; shown: number; total: number; onNext: () => void; onBack: () => void }
+      | { mode: 'offer'; onFind: () => void }
+      | {
+          mode: 'trying';
+          hints: Line[];
+          message?: 'played' | 'wrong' | 'checking';
+          onHint: () => void;
+          onReveal: () => void;
+          onBack: () => void;
+        }
+      | {
+          mode: 'done';
+          result: 'solved' | 'hinted' | 'revealed';
+          shown: number;
+          total: number;
+          onNext: () => void;
+          onRetry: () => void;
+          onBack: () => void;
+        }
     ),
 ) {
   const playedLine = (
@@ -43,9 +76,45 @@ export function BetterCard(
     return (
       <section className={styles.card} aria-label={t('better.title')}>
         {playedLine}
-        <button type="button" className={controls.primary} onClick={props.onShow}>
-          {t('better.show')}
+        <button type="button" className={controls.primary} onClick={props.onFind}>
+          {t('better.find')}
         </button>
+      </section>
+    );
+  }
+
+  if (props.mode === 'trying') {
+    return (
+      <section className={styles.card} aria-label={t('better.title')}>
+        <span className={`${styles.line} ${styles.best}`}>{t('better.prompt')}</span>
+        {playedLine}
+        {props.hints.map((hint, i) => (
+          <p key={i} className={styles.hint}>
+            <span className={styles.hintNumber}>{i + 1}</span>
+            <Sentence line={hint} />
+          </p>
+        ))}
+        {props.message && (
+          <p className={styles.message} data-kind={props.message} role="status">
+            {t(`better.message.${props.message}`)}
+          </p>
+        )}
+        <div className={controls.row}>
+          <button
+            type="button"
+            className={controls.secondary}
+            disabled={props.hints.length >= 3}
+            onClick={props.onHint}
+          >
+            {t('better.hint', { n: Math.min(props.hints.length + 1, 3) })}
+          </button>
+          <button type="button" className={controls.secondary} onClick={props.onReveal}>
+            {t('better.reveal')}
+          </button>
+          <button type="button" className={controls.secondary} onClick={props.onBack}>
+            {t('better.back')}
+          </button>
+        </div>
       </section>
     );
   }
@@ -53,6 +122,9 @@ export function BetterCard(
   const atEnd = props.shown >= props.total;
   return (
     <section className={styles.card} aria-label={t('better.title')}>
+      <span className={styles.result} data-result={props.result} role="status">
+        {t(`better.result.${props.result}`)}
+      </span>
       <span className={`${styles.line} ${styles.best}`}>
         <GradeBadge kind="best" />
         {t('better.best')} <ChessToken>{`${props.best} (${props.bestEval})`}</ChessToken>
@@ -63,6 +135,9 @@ export function BetterCard(
           {atEnd
             ? t('better.end')
             : t('better.next', { done: props.shown + 1, total: props.total })}
+        </button>
+        <button type="button" className={controls.secondary} onClick={props.onRetry}>
+          {t('better.retry')}
         </button>
         <button type="button" className={controls.secondary} onClick={props.onBack}>
           {t('better.back')}

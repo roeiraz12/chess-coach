@@ -59,3 +59,24 @@
   padding-inline-start: 3px;
   padding-block-start: 2px;
 }
+
+/* The exercise's frame (lesson 16): green stays once the move is found; red flashes on a miss. */
+.wrap[data-frame='correct'] .board {
+  outline: 3px solid #3f8a6e;
+  outline-offset: 2px;
+}
+
+.wrap[data-frame='wrong'] .board {
+  animation: miss 0.6s ease-out;
+}
+
+@keyframes miss {
+  from {
+    outline: 3px solid #c4302b;
+    outline-offset: 2px;
+  }
+  to {
+    outline: 3px solid transparent;
+    outline-offset: 2px;
+  }
+}

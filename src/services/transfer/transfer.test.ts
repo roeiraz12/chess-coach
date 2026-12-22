@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { ChessCoachDb } from '../../db/db';
-import type { Game, GameAnalysis, PositionEval } from '../../model/types';
+import type { Game, GameAnalysis, PositionEval, TrainingItem } from '../../model/types';
 import {
   exportTransfer,
   loadTransfer,
@@ -122,7 +122,13 @@ describe('transfer file', () => {
     ]);
 
     const result = await loadTransfer(text, phone);
-    expect(result).toEqual({ gamesAdded: 1, gamesKnown: 2, analysesAdded: 1, analysesImproved: 1 });
+    expect(result).toEqual({
+      gamesAdded: 1,
+      gamesKnown: 2,
+      analysesAdded: 1,
+      analysesImproved: 1,
+      trainingItemsAdded: 0,
+    });
     expect((await phone.games.get('a'))?.white).toBe('edited here');
     expect((await phone.games.get('c'))?.importBatchId).toBeUndefined();
     expect((await phone.analyses.get('a:balanced'))?.status).toBe('complete');
@@ -137,7 +143,50 @@ describe('transfer file', () => {
       gamesKnown: 3,
       analysesAdded: 0,
       analysesImproved: 0,
+      trainingItemsAdded: 0,
     });
+  });
+
+  it('carries training items: new ones added, the same one gets the results it misses', async () => {
+    const item = (history: TrainingItem['history'], updatedAt: string): TrainingItem => ({
+      id: 'item-1',
+      sourceType: 'game-mistake',
+      fen: '8/8/8/8/8/8/8/K6k w - - 0 1',
+      positionKey: 'x',
+      playedUci: 'a1a2',
+      solutionUci: [],
+      acceptableUci: [],
+      tags: [],
+      srs: { due: updatedAt, stability: 0, difficulty: 0, reps: 0, lapses: 0, state: 'new' },
+      history,
+      ownerId: null,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt,
+      deletedAt: null,
+    });
+    const pc = device();
+    await pc.trainingItems.bulkAdd([
+      item(
+        [
+          { at: '2026-12-01T10:00:00.000Z', result: 'wrong', hintsUsed: 3 },
+          { at: '2026-12-02T10:00:00.000Z', result: 'correct', hintsUsed: 0 },
+        ],
+        '2026-12-02T10:00:00.000Z',
+      ),
+      { ...item([], '2026-12-01T00:00:00.000Z'), id: 'item-2' },
+    ]);
+    const phone = device();
+    await phone.trainingItems.add(
+      item(
+        [{ at: '2026-12-01T10:00:00.000Z', result: 'wrong', hintsUsed: 3 }],
+        '2026-12-01T10:00:00.000Z',
+      ),
+    );
+    const result = await loadTransfer(JSON.stringify(await exportTransfer(pc)), phone);
+    expect(result.trainingItemsAdded).toBe(1);
+    const merged = await phone.trainingItems.get('item-1');
+    expect(merged?.history.map((h) => h.result)).toEqual(['wrong', 'correct']);
+    expect(await phone.trainingItems.count()).toBe(2);
   });
 
   it('keeps a game deleted on this device deleted', async () => {

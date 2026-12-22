@@ -29,6 +29,10 @@ export interface BoardProps {
   badge?: BadgeKind;
   /** The end of a decided game: a mark in the corner of each king's square. */
   kings?: KingMarks;
+  /** The exercise's frame (lesson 16): green stays once solved, red flashes on a wrong try. */
+  frame?: 'correct' | 'wrong';
+  /** Squares to mark with a circle: the hints of "find a better move" (A4.2). */
+  marks?: string[];
   onMove: (from: string, to: string) => void;
 }
 
@@ -72,6 +76,7 @@ export function Board(props: BoardProps) {
     bestMove,
     badge,
   } = props;
+  const marks = props.marks?.join(' ') ?? '';
   // Primitives, so a new `kings` object with the same marks does not reset the board.
   const whiteKing = props.kings?.white;
   const blackKing = props.kings?.black;
@@ -91,6 +96,9 @@ export function Board(props: BoardProps) {
       // chessground draws custom SVG in a 100×100 box over the square: the badge goes top-right.
       const html = `<g transform="translate(58 2) scale(0.4)">${badgeSvg(badge)}</g>`;
       shapes.push({ orig: squares(lastMove)[1], customSvg: { html } });
+    }
+    for (const sq of marks.split(' ').filter(Boolean)) {
+      shapes.push({ orig: sq as Key, brush: 'green' });
     }
     if (whiteKing || blackKing) {
       // Top-left, so it never hides the grade badge (top-right) on the same square.
@@ -127,10 +135,11 @@ export function Board(props: BoardProps) {
     badge,
     whiteKing,
     blackKing,
+    marks,
   ]);
 
   return (
-    <div className={styles.wrap} dir="ltr">
+    <div className={styles.wrap} dir="ltr" data-frame={props.frame}>
       <div ref={el} className={styles.board} />
     </div>
   );

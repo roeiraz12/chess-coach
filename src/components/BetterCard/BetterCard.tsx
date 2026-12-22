@@ -91,7 +91,10 @@ export function BetterCard(
         {props.hints.map((hint, i) => (
           <p key={i} className={styles.hint}>
             <span className={styles.hintNumber}>{i + 1}</span>
-            <Sentence line={hint} />
+            {/* One flex item: the row's gap must not split the sentence's parts. */}
+            <span>
+              <Sentence line={hint} />
+            </span>
           </p>
         ))}
         {props.message && (

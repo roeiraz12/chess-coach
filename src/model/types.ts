@@ -62,6 +62,8 @@ export interface UserSettings {
   sounds: boolean;
   pieceSafety: boolean;
   importDefaults: ImportFilters;
+  /** Exercises a day in the daily review (A4.3): 5, 10 or 20. Missing in older records = 5. */
+  dailyLimit?: 5 | 10 | 20;
 }
 
 export interface UserProfile extends SyncMeta {
@@ -120,6 +122,8 @@ export interface Game extends SyncMeta {
   eco?: string;
   openingName?: string;
   bookExitPly?: number;
+  /** When the user last opened the game: the daily review takes new mistakes from these (A4.3). */
+  openedAt?: IsoDate;
   /** Accuracy of each side from the last finished analysis (A3), for the library row. */
   accuracy?: { white?: number; black?: number };
   excludedFromStats: boolean;

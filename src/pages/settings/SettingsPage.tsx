@@ -9,6 +9,7 @@ import type { AnalysisProfile, LocalProfile, MoveNotation } from '../../model/ty
 import { LEVEL_ORDER } from '../../services/engine/config';
 import { queueRunner } from '../../services/analysis/queue';
 import { clearAllData } from '../../services/storage/clearAll';
+import { DAILY_LIMITS, DEFAULT_DAILY_LIMIT, type DailyLimit } from '../../services/training/daily';
 import pageStyles from '../Page.module.css';
 import controls from '../../components/controls.module.css';
 import styles from './SettingsPage.module.css';
@@ -24,7 +25,7 @@ const NOTATIONS: {
 
 /**
  * More → Settings: Chess.com username, analysis level, move notation (spec 4.5, lesson 6),
- * board sounds (ADR-0012), and deleting all data on this device.
+ * exercises a day (A4.3), board sounds (ADR-0012), and deleting all data on this device.
  */
 export function SettingsPage() {
   const profile = useProfile();
@@ -62,6 +63,10 @@ function SettingsForm({ profile }: { profile: LocalProfile }) {
 
   function setSounds(sounds: boolean) {
     void saveProfile({ settings: { ...profile.settings, sounds } });
+  }
+
+  function setDailyLimit(dailyLimit: DailyLimit) {
+    void saveProfile({ settings: { ...profile.settings, dailyLimit } });
   }
 
   function setLevel(analysisProfile: AnalysisProfile) {
@@ -135,6 +140,23 @@ function SettingsForm({ profile }: { profile: LocalProfile }) {
                 <ChessToken>{n.sample}</ChessToken>
               </span>
               {t(n.label)}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className={controls.group}>
+        <legend className={controls.label}>{t('settings.dailyLimit')}</legend>
+        <div className={controls.row}>
+          {DAILY_LIMITS.map((n) => (
+            <button
+              key={n}
+              type="button"
+              className={styles.choice}
+              aria-pressed={(profile.settings.dailyLimit ?? DEFAULT_DAILY_LIMIT) === n}
+              onClick={() => setDailyLimit(n)}
+            >
+              {n}
             </button>
           ))}
         </div>

@@ -82,7 +82,11 @@ function GameView({ game }: { game: Game }) {
     return parsed?.ok ? parsed.tree : null;
   }, [game.pgnOriginal]);
 
-  useEffect(() => rememberLastGame(game.id), [game.id]);
+  useEffect(() => {
+    rememberLastGame(game.id);
+    // The daily review takes new mistakes from games the user opened (A4.3).
+    void db.games.update(game.id, { openedAt: new Date().toISOString() });
+  }, [game.id]);
 
   if (!tree) return <Missing text="game.cannotRead" />;
   return <GameBoard game={game} tree={tree} />;

@@ -319,7 +319,7 @@ export interface ImportBatch {
 
 export type ReviewResult = 'correct' | 'hint' | 'wrong' | 'skipped';
 
-/** ts-fsrs card fields (A4). */
+/** ts-fsrs card fields (A4.3, ADR-0015). */
 export interface SrsState {
   due: IsoDate;
   stability: number;
@@ -328,6 +328,9 @@ export interface SrsState {
   lapses: number;
   state: 'new' | 'learning' | 'review' | 'relearning';
   lastReview?: IsoDate;
+  /** ts-fsrs fields kept so the next step is computed right (A4.3). */
+  scheduledDays?: number;
+  learningSteps?: number;
 }
 
 export interface TrainingItem extends SyncMeta {

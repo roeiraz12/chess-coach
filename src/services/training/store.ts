@@ -8,6 +8,7 @@ import { db as defaultDb, type ChessCoachDb } from '../../db/db';
 import type { TreeNode } from '../pgn/tree';
 import { positionKey } from '../analysis/analyseGame';
 import { uuidV5 } from '../pgn/hash';
+import { newSrs, schedule } from './srs';
 
 /** How an exercise ended: found alone, found after hints, or the solution shown. */
 export type ExerciseResult = 'solved' | 'hinted' | 'revealed';
@@ -48,7 +49,7 @@ export async function saveTraining(
   const entry = { at, result: RESULT[input.result], hintsUsed: input.hints };
   return database.transaction('rw', database.trainingItems, async () => {
     const item = await database.trainingItems.get(id);
-    const next: TrainingItem = item
+    const base: TrainingItem = item
       ? { ...item, history: [...item.history, entry], updatedAt: at }
       : {
           id,
@@ -61,13 +62,14 @@ export async function saveTraining(
           solutionUci: input.solutionUci ?? [],
           acceptableUci: [],
           tags: input.tags ?? [],
-          srs: { due: at, stability: 0, difficulty: 0, reps: 0, lapses: 0, state: 'new' },
+          srs: newSrs(now),
           history: [entry],
           ownerId: null,
           createdAt: at,
           updatedAt: at,
           deletedAt: null,
         };
+    const next = { ...base, srs: schedule(base.srs, entry.result, now) };
     await database.trainingItems.put(next);
     return next;
   });

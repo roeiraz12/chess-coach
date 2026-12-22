@@ -34,9 +34,11 @@ describe('training items', () => {
       sourcePly: 6,
       playedUci: 'g8f6',
       solutionUci: ['g7g6'],
-      srs: { state: 'new', reps: 0 },
+      srs: { reps: 1, lapses: 0 },
       history: [{ result: 'wrong', hintsUsed: 3 }],
     });
+    // Scheduled (FSRS): the miss comes back tomorrow.
+    expect(new Date(first.srs.due).getTime()).toBeGreaterThan(Date.now());
     // The same mistake in another game (other move order, same position): the same item.
     const other = lineOf('1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0');
     await saveTraining(

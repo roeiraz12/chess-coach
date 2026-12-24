@@ -25,7 +25,7 @@ const NOTATIONS: {
 
 /**
  * More → Settings: Chess.com username, analysis level, move notation (spec 4.5, lesson 6),
- * exercises a day (A4.3), board sounds (ADR-0012), and deleting all data on this device.
+ * exercises a day (A4.3), saving games against the bot (A5), board sounds (ADR-0012), and deleting all data on this device.
  */
 export function SettingsPage() {
   const profile = useProfile();
@@ -67,6 +67,10 @@ function SettingsForm({ profile }: { profile: LocalProfile }) {
 
   function setDailyLimit(dailyLimit: DailyLimit) {
     void saveProfile({ settings: { ...profile.settings, dailyLimit } });
+  }
+
+  function setSaveBotGames(saveBotGames: boolean) {
+    void saveProfile({ settings: { ...profile.settings, saveBotGames } });
   }
 
   function setLevel(analysisProfile: AnalysisProfile) {
@@ -157,6 +161,23 @@ function SettingsForm({ profile }: { profile: LocalProfile }) {
               onClick={() => setDailyLimit(n)}
             >
               {n}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className={controls.group}>
+        <legend className={controls.label}>{t('settings.saveBotGames')}</legend>
+        <div className={controls.row}>
+          {([true, false] as const).map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              className={styles.choice}
+              aria-pressed={(profile.settings.saveBotGames ?? true) === on}
+              onClick={() => setSaveBotGames(on)}
+            >
+              {t(on ? 'settings.yes' : 'settings.no')}
             </button>
           ))}
         </div>

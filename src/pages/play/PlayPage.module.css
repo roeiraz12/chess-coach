@@ -93,3 +93,16 @@
 .status[data-end='lost'] {
   color: #c4302b;
 }
+
+.toGame {
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--touch-target);
+}
+
+/* "Safety" on: filled, so it is clear the arrows are on. */
+.toggle[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  border-color: var(--color-primary);
+}

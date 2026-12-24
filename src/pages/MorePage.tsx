@@ -2,13 +2,18 @@ import { Link } from 'react-router';
 import { t } from '../i18n/t';
 import styles from './Page.module.css';
 
-/** "More": settings, moving to another device, about and licenses, and the A0 lab. Training and openings come in later stages. */
+/** "More": playing the bot, settings, moving to another device, about and licenses, and the A0 lab. Openings come in part B. */
 export function MorePage() {
   return (
     <section>
       <h1 className={styles.title}>{t('nav.more')}</h1>
-      <p className={styles.muted}>{t('page.comingIn', { stage: 'A4' })}</p>
       <ul className={styles.list}>
+        <li>
+          <Link to="/play" className={styles.linkCard}>
+            {t('more.play')}
+            <small>{t('more.playHint')}</small>
+          </Link>
+        </li>
         <li>
           <Link to="/more/settings" className={styles.linkCard}>
             {t('more.settings')}
@@ -34,6 +39,8 @@ export function MorePage() {
           </Link>
         </li>
       </ul>
+      {/* Openings are part B. */}
+      <p className={styles.muted}>{t('page.comingIn', { stage: 'B1' })}</p>
     </section>
   );
 }

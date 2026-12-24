@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { Board } from '../../components/Board/Board';
+import { ChessToken } from '../../components/ChessToken';
 import { useMoveSound } from '../../hooks/useMoveSound';
 import { useProfile } from '../../hooks/useProfile';
 import { t } from '../../i18n/t';
@@ -22,6 +24,7 @@ import { BOT_LEVELS, BOT_LEVEL_ORDER, STRONG, type BotLevel } from '../../servic
 import { engineService, isAbort } from '../../services/engine/engineService';
 import { destsOf, isCheck, positionOf, turnOf } from '../../services/game/position';
 import { safetyArrows } from '../../services/facts/safety';
+import { saveToLibrary } from '../../services/bot/save';
 import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
 import styles from './PlayPage.module.css';
@@ -148,6 +151,18 @@ function GameScreen({
   const [engineError, setEngineError] = useState(false);
   useMoveSound(node, profile?.settings.sounds ?? true);
 
+  // A finished game goes to the library once, unless turned off in the settings (A5).
+  const saveOn = profile ? (profile.settings.saveBotGames ?? true) : undefined;
+  useEffect(() => {
+    if (!end || game.savedGameId || !saveOn) return;
+    const userName = profile?.chessUsername?.trim() || t('play.me');
+    void saveToLibrary(game, nodes, end, userName).then(
+      (id) => id && onChange({ ...game, savedGameId: id }),
+    );
+    // Once per finished game.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [end?.result, saveOn]);
+
   // The bot's move: after a short pause, from the engine; a takeback or a new game cancels it.
   const movesKey = game.moves.join(' ');
   useEffect(() => {
@@ -184,7 +199,8 @@ function GameScreen({
     <section className={styles.page}>
       <div className={styles.header}>
         <span className={styles.bot}>
-          🤖 {t('play.bot', { level: levelName(game.level), elo: eloOf(game.level) })}
+          🤖 {t('play.bot', { level: levelName(game.level) })}{' '}
+          <ChessToken>{`(${eloOf(game.level)})`}</ChessToken>
         </span>
       </div>
       <div className={styles.boardBox} dir="ltr">
@@ -210,6 +226,14 @@ function GameScreen({
             : botTurn
               ? t('play.thinking')
               : t('play.yourTurn')}
+        {end && game.savedGameId && (
+          <>
+            {' · '}
+            <Link to={`/game/${game.savedGameId}`} className={styles.toGame}>
+              {t('play.toAnalysis')}
+            </Link>
+          </>
+        )}
       </p>
       <div className={controls.row}>
         <button
@@ -222,7 +246,7 @@ function GameScreen({
         </button>
         <button
           type="button"
-          className={controls.secondary}
+          className={`${controls.secondary} ${styles.toggle}`}
           aria-pressed={game.safety}
           onClick={() => onChange({ ...game, safety: !game.safety })}
         >

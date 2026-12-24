@@ -97,7 +97,14 @@ export async function todaysQueue(
   limit: number,
   database: ChessCoachDb = defaultDb,
   now: Date = new Date(),
-): Promise<{ due: TrainingItem[]; fresh: NewMistake[]; left: number; done: number }> {
+): Promise<{
+  due: TrainingItem[];
+  fresh: NewMistake[];
+  left: number;
+  done: number;
+  /** All items: some exist, just none due today. */
+  items: number;
+}> {
   const items = (await database.trainingItems.toArray()).filter((i) => i.deletedAt === null);
   const done = practisedToday(items, now).length;
   const left = Math.max(0, limit - done);
@@ -110,7 +117,7 @@ export async function todaysQueue(
     due.length < left
       ? (await newMistakes(database, new Set(items.map((i) => i.id)))).slice(0, left - due.length)
       : [];
-  return { due, fresh, left, done };
+  return { due, fresh, left, done, items: items.length };
 }
 
 // ---------- the session ----------

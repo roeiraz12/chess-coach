@@ -3,12 +3,14 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useProfile } from '../../hooks/useProfile';
 import { t } from '../../i18n/t';
 import { DEFAULT_DAILY_LIMIT, loadSession, todaysQueue } from '../../services/training/daily';
+import { endOf, loadBotGame, nodesOf } from '../../services/bot/game';
 import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
 import styles from './HomePage.module.css';
 
 /**
- * Home (spec 5.1). For now only the "exercises for today" card (A4.3, lesson 24); the rest of
+ * Home (spec 5.1). For now the "exercises for today" card (A4.3, lesson 24) and playing the
+ * bot (A5); the rest of
  * the page comes in A6 and says so.
  */
 export function HomePage() {
@@ -16,6 +18,7 @@ export function HomePage() {
     <section>
       <h1 className={pageStyles.title}>{t('nav.home')}</h1>
       <DailyCard />
+      <PlayCard />
       <p className={pageStyles.muted}>{t('page.comingIn', { stage: 'A6' })}</p>
     </section>
   );
@@ -49,13 +52,33 @@ function DailyCard() {
     );
   else
     body = (
-      <p className={styles.line}>{queue.done > 0 ? t('home.dailyDone') : t('home.dailyEmpty')}</p>
+      <p className={styles.line}>
+        {queue.done > 0
+          ? t('home.dailyDone')
+          : queue.items > 0
+            ? t('home.dailyNone')
+            : t('home.dailyEmpty')}
+      </p>
     );
 
   return (
     <section className={styles.card} aria-label={t('home.daily')}>
       <h2 className={styles.title}>🎯 {t('home.daily')}</h2>
       {body}
+    </section>
+  );
+}
+
+/** Playing the bot (A5): start, or continue the game left open. */
+function PlayCard() {
+  const game = loadBotGame();
+  const open = game && !endOf(nodesOf(game));
+  return (
+    <section className={styles.card} aria-label={t('home.play')}>
+      <h2 className={styles.title}>♟ {t('home.play')}</h2>
+      <Link to="/play" className={controls.primary}>
+        {open ? t('home.playContinue') : t('home.playStart')}
+      </Link>
     </section>
   );
 }

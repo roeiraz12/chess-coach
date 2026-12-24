@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { newGame, saveBotGame, loadBotGame } from '../../services/bot/game';
+import { db } from '../../db/db';
 import { PlayPage } from './PlayPage';
 
 const analyse = vi.fn((fen: string) =>
@@ -68,7 +69,7 @@ describe('playing the bot', () => {
     expect(screen.getByRole('button', { name: /חזרה/ })).toBeDisabled();
   });
 
-  it('says how the game ended', () => {
+  it('says how the game ended, and keeps it in the library', async () => {
     // 1. f3 e5 2. g4 Qh4#: the user (White) is mated.
     saveBotGame({
       ...newGame({ level: 1, color: 'white', safety: false }),
@@ -77,6 +78,10 @@ describe('playing the bot', () => {
     renderPage();
     expect(screen.getByRole('status')).toHaveTextContent('הבוט ניצח · מט');
     expect(analyse).not.toHaveBeenCalled();
+    const link = await screen.findByRole('link', { name: /לניתוח/ });
+    const id = loadBotGame()!.savedGameId!;
+    expect(link).toHaveAttribute('href', `/game/${id}`);
+    expect(await db.games.get(id)).toMatchObject({ userColor: 'white', tags: ['bot'] });
   });
 
   it('"settings" goes back to the setup, "again" starts over', async () => {

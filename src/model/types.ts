@@ -64,6 +64,8 @@ export interface UserSettings {
   importDefaults: ImportFilters;
   /** Exercises a day in the daily review (A4.3): 5, 10 or 20. Missing in older records = 5. */
   dailyLimit?: 5 | 10 | 20;
+  /** Finished games against the bot go to the library (A5). Missing in older records = yes. */
+  saveBotGames?: boolean;
 }
 
 export interface UserProfile extends SyncMeta {

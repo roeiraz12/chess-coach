@@ -34,6 +34,8 @@ beforeEach(() => {
   localStorage.clear();
   vi.stubGlobal('Worker', class {});
   analyse.mockClear();
+  // The bot's chance moves off: it plays the engine's move.
+  vi.spyOn(Math, 'random').mockReturnValue(0.99);
 });
 
 describe('playing the bot', () => {

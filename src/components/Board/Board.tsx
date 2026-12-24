@@ -33,6 +33,8 @@ export interface BoardProps {
   frame?: 'correct' | 'wrong';
   /** Squares to mark with a circle: the hints of "find a better move" (A4.2). */
   marks?: string[];
+  /** Extra arrows, e.g. piece safety (A5): red for danger, green for a chance. */
+  arrows?: { uci: string; brush: 'red' | 'green' }[];
   onMove: (from: string, to: string) => void;
 }
 
@@ -77,6 +79,7 @@ export function Board(props: BoardProps) {
     badge,
   } = props;
   const marks = props.marks?.join(' ') ?? '';
+  const arrows = props.arrows?.map((a) => `${a.uci}:${a.brush}`).join(' ') ?? '';
   // Primitives, so a new `kings` object with the same marks does not reset the board.
   const whiteKing = props.kings?.white;
   const blackKing = props.kings?.black;
@@ -96,6 +99,10 @@ export function Board(props: BoardProps) {
       // chessground draws custom SVG in a 100×100 box over the square: the badge goes top-right.
       const html = `<g transform="translate(58 2) scale(0.4)">${badgeSvg(badge)}</g>`;
       shapes.push({ orig: squares(lastMove)[1], customSvg: { html } });
+    }
+    for (const a of arrows.split(' ').filter(Boolean)) {
+      const [uci, brush] = a.split(':') as [string, string];
+      shapes.push(arrow(uci, brush));
     }
     for (const sq of marks.split(' ').filter(Boolean)) {
       shapes.push({ orig: sq as Key, brush: 'green' });
@@ -136,6 +143,7 @@ export function Board(props: BoardProps) {
     whiteKing,
     blackKing,
     marks,
+    arrows,
   ]);
 
   return (

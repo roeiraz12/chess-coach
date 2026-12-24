@@ -20,7 +20,8 @@ import {
 } from '../../services/bot/game';
 import { BOT_LEVELS, BOT_LEVEL_ORDER, STRONG, type BotLevel } from '../../services/bot/levels';
 import { engineService, isAbort } from '../../services/engine/engineService';
-import { destsOf, isCheck, turnOf } from '../../services/game/position';
+import { destsOf, isCheck, positionOf, turnOf } from '../../services/game/position';
+import { safetyArrows } from '../../services/facts/safety';
 import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
 import styles from './PlayPage.module.css';
@@ -174,6 +175,9 @@ function GameScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botTurn, movesKey]);
 
+  // Piece safety on the user's turn only: the habit is to check before your own move.
+  const position = game.safety && !end && !botTurn ? positionOf(fen) : null;
+  const arrows = position ? safetyArrows(position, game.userColor) : undefined;
   const userMoves = nodes.some((_, i) => i > 0 && turnOf(nodes[i - 1]!.fen) === game.userColor);
 
   return (
@@ -191,6 +195,7 @@ function GameScreen({
           check={isCheck(fen)}
           dests={botTurn || end ? new Map() : destsOf(fen, false)}
           lastMove={node.uci || undefined}
+          arrows={arrows}
           onMove={(from, to) => {
             const next = withMove(game, from + to);
             if (next) onChange(next);

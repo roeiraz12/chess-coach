@@ -17,6 +17,11 @@ export default function LabIndex() {
             {t('lab.board')}
           </Link>
         </li>
+        <li>
+          <Link to="/lab/bots" className={styles.linkCard}>
+            {t('lab.bots')}
+          </Link>
+        </li>
       </ul>
     </section>
   );

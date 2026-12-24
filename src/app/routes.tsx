@@ -16,6 +16,7 @@ import { HomePage } from '../pages/home/HomePage';
 const LabIndex = lazy(() => import('../lab/LabIndex'));
 const EngineBench = lazy(() => import('../lab/engine/EngineBench'));
 const BoardRtlLab = lazy(() => import('../lab/board/BoardRtlLab'));
+const BotMatchLab = lazy(() => import('../lab/bots/BotMatchLab'));
 // The game screen loads the board (chessground): split out too.
 const GamePage = lazy(() =>
   import('../pages/game/GamePage').then((m) => ({ default: m.GamePage })),
@@ -55,6 +56,7 @@ export function AppRoutes() {
         {/* Same page, served with COOP/COEP headers so multi-thread builds can run (_headers). */}
         <Route path="lab/mt/engine" element={lazyPage(<EngineBench />)} />
         <Route path="lab/board" element={lazyPage(<BoardRtlLab />)} />
+        <Route path="lab/bots" element={lazyPage(<BotMatchLab />)} />
         <Route path="*" element={<StagePage title="nav.home" stage="A6" />} />
       </Route>
     </Routes>

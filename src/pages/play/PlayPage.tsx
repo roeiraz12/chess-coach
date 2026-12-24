@@ -1,0 +1,244 @@
+import { useEffect, useState } from 'react';
+import { Board } from '../../components/Board/Board';
+import { useMoveSound } from '../../hooks/useMoveSound';
+import { useProfile } from '../../hooks/useProfile';
+import { t } from '../../i18n/t';
+import { botMove } from '../../services/bot/bot';
+import {
+  endOf,
+  loadBotGame,
+  loadSetup,
+  newGame,
+  nodesOf,
+  saveBotGame,
+  saveSetup,
+  takeback,
+  withMove,
+  type BotGame,
+  type BotSetup,
+  type GameEnd,
+} from '../../services/bot/game';
+import { BOT_LEVELS, BOT_LEVEL_ORDER, STRONG, type BotLevel } from '../../services/bot/levels';
+import { engineService, isAbort } from '../../services/engine/engineService';
+import { destsOf, isCheck, turnOf } from '../../services/game/position';
+import controls from '../../components/controls.module.css';
+import pageStyles from '../Page.module.css';
+import styles from './PlayPage.module.css';
+
+/** The bot answers after a short pause, so the user sees what it played (A5). */
+const BOT_DELAY_MS = 500;
+
+const levelName = (level: BotLevel) =>
+  level === STRONG ? t('play.strong') : t('play.levelN', { n: level });
+const eloOf = (level: BotLevel) => t('play.elo', { elo: BOT_LEVELS[level].elo });
+
+/**
+ * Playing the bot (spec 10, A5): a setup screen (level, color, piece safety), then the game.
+ * The game is kept on the device, so a reload continues it. One row of four buttons under the
+ * board (lesson 32): back, safety, again, settings. No hint against the bot (owner's decision).
+ */
+export function PlayPage() {
+  const [game, setGame] = useState<BotGame | null>(() => loadBotGame());
+  const [setup, setSetup] = useState<BotSetup>(() => loadSetup());
+
+  useEffect(() => saveBotGame(game), [game]);
+
+  function start(s: BotSetup) {
+    saveSetup(s);
+    setSetup(s);
+    setGame(newGame(s));
+  }
+
+  if (!game) return <SetupScreen setup={setup} onStart={start} />;
+  return (
+    <GameScreen
+      key={game.id}
+      game={game}
+      onChange={setGame}
+      onAgain={() => start({ ...setup, level: game.level, safety: game.safety })}
+      onSetup={() => setGame(null)}
+    />
+  );
+}
+
+function SetupScreen({ setup, onStart }: { setup: BotSetup; onStart: (s: BotSetup) => void }) {
+  const [s, set] = useState(setup);
+  return (
+    <section className={styles.page}>
+      <h1 className={pageStyles.title}>{t('play.title')}</h1>
+      <fieldset className={styles.group}>
+        <legend className={styles.legend}>{t('play.level')}</legend>
+        <div className={styles.levels}>
+          {BOT_LEVEL_ORDER.map((level) => (
+            <button
+              key={level}
+              type="button"
+              className={styles.choice}
+              aria-pressed={s.level === level}
+              onClick={() => set({ ...s, level })}
+            >
+              <span>{levelName(level)}</span>
+              <small dir="ltr">{eloOf(level)}</small>
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className={styles.group}>
+        <legend className={styles.legend}>{t('play.color')}</legend>
+        <div className={controls.row}>
+          {(['white', 'black', 'random'] as const).map((color) => (
+            <button
+              key={color}
+              type="button"
+              className={styles.choice}
+              aria-pressed={s.color === color}
+              onClick={() => set({ ...s, color })}
+            >
+              {t(`play.${color}`)}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className={styles.group}>
+        <legend className={styles.legend}>{t('play.safety')}</legend>
+        <div className={controls.row}>
+          {([true, false] as const).map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              className={styles.choice}
+              aria-pressed={s.safety === on}
+              onClick={() => set({ ...s, safety: on })}
+            >
+              {t(on ? 'play.on' : 'play.off')}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <button
+        type="button"
+        className={`${controls.primary} ${styles.start}`}
+        onClick={() => onStart(s)}
+      >
+        {t('play.start')}
+      </button>
+    </section>
+  );
+}
+
+function GameScreen({
+  game,
+  onChange,
+  onAgain,
+  onSetup,
+}: {
+  game: BotGame;
+  onChange: (g: BotGame) => void;
+  onAgain: () => void;
+  onSetup: () => void;
+}) {
+  const profile = useProfile();
+  const nodes = nodesOf(game);
+  const node = nodes[nodes.length - 1]!;
+  const { fen } = node;
+  const turn = turnOf(fen);
+  const end = endOf(nodes);
+  const botTurn = !end && turn !== game.userColor;
+  const [engineError, setEngineError] = useState(false);
+  useMoveSound(node, profile?.settings.sounds ?? true);
+
+  // The bot's move: after a short pause, from the engine; a takeback or a new game cancels it.
+  const movesKey = game.moves.join(' ');
+  useEffect(() => {
+    if (!botTurn) return;
+    const service = typeof Worker === 'undefined' ? undefined : engineService();
+    if (!service) return;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => {
+      botMove(fen, game.level, service, Math.random, ctrl.signal).then(
+        (uci) => {
+          if (ctrl.signal.aborted || !uci) return;
+          const next = withMove(game, uci);
+          if (next) onChange(next);
+        },
+        (e: unknown) => {
+          if (!isAbort(e)) setEngineError(true);
+        },
+      );
+    }, BOT_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+    // The position decides; `game` and `onChange` are fresh on every move.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [botTurn, movesKey]);
+
+  const userMoves = nodes.some((_, i) => i > 0 && turnOf(nodes[i - 1]!.fen) === game.userColor);
+
+  return (
+    <section className={styles.page}>
+      <div className={styles.header}>
+        <span className={styles.bot}>
+          🤖 {t('play.bot', { level: levelName(game.level), elo: eloOf(game.level) })}
+        </span>
+      </div>
+      <div className={styles.boardBox} dir="ltr">
+        <Board
+          fen={fen}
+          orientation={game.userColor}
+          turnColor={turn}
+          check={isCheck(fen)}
+          dests={botTurn || end ? new Map() : destsOf(fen, false)}
+          lastMove={node.uci || undefined}
+          onMove={(from, to) => {
+            const next = withMove(game, from + to);
+            if (next) onChange(next);
+          }}
+        />
+      </div>
+      <p className={styles.status} role="status" data-end={end ? endKind(end, game) : undefined}>
+        {end
+          ? endText(end, game)
+          : engineError
+            ? t('play.engineError')
+            : botTurn
+              ? t('play.thinking')
+              : t('play.yourTurn')}
+      </p>
+      <div className={controls.row}>
+        <button
+          type="button"
+          className={controls.secondary}
+          disabled={!userMoves}
+          onClick={() => onChange(takeback(game))}
+        >
+          {t('play.back')}
+        </button>
+        <button
+          type="button"
+          className={controls.secondary}
+          aria-pressed={game.safety}
+          onClick={() => onChange({ ...game, safety: !game.safety })}
+        >
+          {t('play.safetyButton')}
+        </button>
+        <button type="button" className={controls.secondary} onClick={onAgain}>
+          {t('play.again')}
+        </button>
+        <button type="button" className={controls.secondary} onClick={onSetup}>
+          {t('play.setup')}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function endKind(end: GameEnd, game: BotGame) {
+  if (!end.winner) return 'draw';
+  return end.winner === game.userColor ? 'won' : 'lost';
+}
+
+function endText(end: GameEnd, game: BotGame) {
+  return `${t(`play.${endKind(end, game)}`)} · ${t(`play.reason.${end.reason}`)}`;
+}

@@ -26,6 +26,11 @@ const TrainPage = lazy(() =>
   import('../pages/train/TrainPage').then((m) => ({ default: m.TrainPage })),
 );
 
+// Playing the bot uses the board and the engine.
+const PlayPage = lazy(() =>
+  import('../pages/play/PlayPage').then((m) => ({ default: m.PlayPage })),
+);
+
 const lazyPage = (node: ReactNode) => <Suspense fallback={null}>{node}</Suspense>;
 
 export function AppRoutes() {
@@ -34,6 +39,7 @@ export function AppRoutes() {
       <Route element={<AppShell />}>
         <Route index element={<HomePage />} />
         <Route path="train" element={lazyPage(<TrainPage />)} />
+        <Route path="play" element={lazyPage(<PlayPage />)} />
         <Route path="library" element={<LibraryPage />} />
         <Route path="import" element={<ImportPage />} />
         <Route path="import/many" element={<ImportWizard />} />

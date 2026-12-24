@@ -1,0 +1,95 @@
+/* Playing the bot (A5): everything on one screen, board edge to edge, four buttons under it. */
+.page {
+  --page-height: calc(
+    100dvh - var(--nav-height) - var(--queue-height) - 2 * var(--space-4) -
+      env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.legend {
+  font-weight: 600;
+  padding: 0;
+  margin-block-end: var(--space-1);
+}
+
+.levels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+}
+
+.choice {
+  flex: 1;
+  min-block-size: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.choice small {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.choice[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+  font-weight: 600;
+}
+
+.start {
+  flex: none;
+  margin-block-start: var(--space-2);
+}
+
+.header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-block-size: 28px;
+}
+
+.bot {
+  font-weight: 600;
+}
+
+/* As wide as the screen; on a short screen it leaves room for the rows (about 170px). */
+.boardBox {
+  flex: none;
+  inline-size: min(100% + 2 * var(--space-4), var(--page-height) - 170px);
+  align-self: center;
+}
+
+.status {
+  margin: 0;
+  min-block-size: 1.5em;
+  font-weight: 700;
+  font-size: var(--font-size-body);
+  text-align: center;
+}
+
+.status[data-end='won'] {
+  color: #3f8a6e;
+}
+
+.status[data-end='lost'] {
+  color: #c4302b;
+}

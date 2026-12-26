@@ -4,6 +4,8 @@
 
 .main {
   max-width: 640px;
+  /* Boards reach into the padding to the screen edges, never past it: no sideways scroll. */
+  overflow-x: clip;
   margin-inline: auto;
   padding: var(--space-4);
   padding-block-start: calc(var(--space-4) + env(safe-area-inset-top));

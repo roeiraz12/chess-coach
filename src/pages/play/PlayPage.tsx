@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Board } from '../../components/Board/Board';
 import { ChessToken } from '../../components/ChessToken';
+import { kingMarksOf } from '../../components/Board/kingMarks';
 import { useMoveSound } from '../../hooks/useMoveSound';
 import { useProfile } from '../../hooks/useProfile';
 import { t } from '../../i18n/t';
@@ -38,8 +39,9 @@ const eloOf = (level: BotLevel) => t('play.elo', { elo: BOT_LEVELS[level].elo })
 
 /**
  * Playing the bot (spec 10, A5): a setup screen (level, color, piece safety), then the game.
- * The game is kept on the device, so a reload continues it. One row of four buttons under the
- * board (lesson 32): back, safety, again, settings. No hint against the bot (owner's decision).
+ * The game is kept on the device, so a reload continues it. One row of buttons under the board
+ * (lesson 32): back, safety, settings; under it, a new game across the width (owner's ask).
+ * No hint against the bot (owner's decision).
  */
 export function PlayPage() {
   const [game, setGame] = useState<BotGame | null>(() => loadBotGame());
@@ -59,7 +61,7 @@ export function PlayPage() {
       key={game.id}
       game={game}
       onChange={setGame}
-      onAgain={() => start({ ...setup, level: game.level, safety: game.safety })}
+      onNew={() => start({ ...setup, level: game.level, safety: game.safety })}
       onSetup={() => setGame(null)}
     />
   );
@@ -133,12 +135,12 @@ function SetupScreen({ setup, onStart }: { setup: BotSetup; onStart: (s: BotSetu
 function GameScreen({
   game,
   onChange,
-  onAgain,
+  onNew,
   onSetup,
 }: {
   game: BotGame;
   onChange: (g: BotGame) => void;
-  onAgain: () => void;
+  onNew: () => void;
   onSetup: () => void;
 }) {
   const profile = useProfile();
@@ -148,6 +150,8 @@ function GameScreen({
   const turn = turnOf(fen);
   const end = endOf(nodes);
   const botTurn = !end && turn !== game.userColor;
+  // After "back", the bot waits on its turn until the user lets it play.
+  const botWaits = botTurn && game.paused === true;
   const [engineError, setEngineError] = useState(false);
   useMoveSound(node, profile?.settings.sounds ?? true);
 
@@ -166,7 +170,7 @@ function GameScreen({
   // The bot's move: after a short pause, from the engine; a takeback or a new game cancels it.
   const movesKey = game.moves.join(' ');
   useEffect(() => {
-    if (!botTurn) return;
+    if (!botTurn || botWaits) return;
     const service = typeof Worker === 'undefined' ? undefined : engineService();
     if (!service) return;
     const ctrl = new AbortController();
@@ -188,7 +192,7 @@ function GameScreen({
     };
     // The position decides; `game` and `onChange` are fresh on every move.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [botTurn, movesKey]);
+  }, [botTurn, botWaits, movesKey]);
 
   // Piece safety on the user's turn only: the habit is to check before your own move.
   const position = game.safety && !end && !botTurn ? positionOf(fen) : null;
@@ -212,6 +216,7 @@ function GameScreen({
           dests={botTurn || end ? new Map() : destsOf(fen, false)}
           lastMove={node.uci || undefined}
           arrows={arrows}
+          kings={end ? kingMarksOf(fen, end.result) : undefined}
           onMove={(from, to) => {
             const next = withMove(game, from + to);
             if (next) onChange(next);
@@ -223,9 +228,20 @@ function GameScreen({
           ? endText(end, game)
           : engineError
             ? t('play.engineError')
-            : botTurn
-              ? t('play.thinking')
-              : t('play.yourTurn')}
+            : botWaits
+              ? null
+              : botTurn
+                ? t('play.thinking')
+                : null}
+        {botWaits && (
+          <button
+            type="button"
+            className={styles.toGame}
+            onClick={() => onChange({ ...game, paused: undefined })}
+          >
+            {t('play.resume')}
+          </button>
+        )}
         {end && game.savedGameId && (
           <>
             {' · '}
@@ -252,13 +268,17 @@ function GameScreen({
         >
           {t('play.safetyButton')}
         </button>
-        <button type="button" className={controls.secondary} onClick={onAgain}>
-          {t('play.again')}
-        </button>
         <button type="button" className={controls.secondary} onClick={onSetup}>
           {t('play.setup')}
         </button>
       </div>
+      <button
+        type="button"
+        className={`${end ? controls.primary : controls.secondary} ${styles.newGame}`}
+        onClick={onNew}
+      >
+        {t('play.new')}
+      </button>
     </section>
   );
 }

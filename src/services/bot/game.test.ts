@@ -13,18 +13,12 @@ describe('a game against the bot', () => {
     expect(withMove(promo, 'a7a8')?.moves).toEqual(['a7a8q']);
   });
 
-  it('"back" undoes the bot\'s answer and the user\'s move', () => {
-    expect(takeback(game(['e2e4', 'e7e5'])).moves).toEqual([]);
-    expect(takeback(game(['e2e4', 'e7e5', 'g1f3'])).moves).toEqual(['e2e4', 'e7e5']);
-    // The user is Black: back to Black's turn after White's first move.
-    expect(takeback(game(['e2e4', 'e7e5', 'g1f3', 'b8c6'], 'black')).moves).toEqual([
-      'e2e4',
-      'e7e5',
-      'g1f3',
-    ]);
+  it('"back" undoes one move, and the bot waits', () => {
+    expect(takeback(game(['e2e4', 'e7e5']))).toMatchObject({ moves: ['e2e4'], paused: true });
+    expect(takeback(game(['e2e4'])).moves).toEqual([]);
     // Nothing to undo yet.
-    expect(takeback(game([])).moves).toEqual([]);
-    expect(takeback(game(['e2e4'], 'black')).moves).toEqual(['e2e4']);
+    expect(takeback(game([]))).toMatchObject({ moves: [] });
+    expect(takeback(game([])).paused).toBeUndefined();
   });
 
   it('knows mate, stalemate and repetition', () => {

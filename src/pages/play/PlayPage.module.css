@@ -1,4 +1,4 @@
-/* Playing the bot (A5): everything on one screen, board edge to edge, four buttons under it. */
+/* Playing the bot (A5): everything on one screen, board edge to edge, the buttons under it. */
 .page {
   --page-height: calc(
     100dvh - var(--nav-height) - var(--queue-height) - 2 * var(--space-4) -
@@ -71,10 +71,13 @@
   font-weight: 600;
 }
 
-/* As wide as the screen; on a short screen it leaves room for the rows (about 170px). */
+/*
+ * As wide as the screen; on a short screen it leaves room for the rows: header 28, status 48
+ * (the link to the analysis at the end), buttons 56, new game 48, gaps 5 × 8 = 220px.
+ */
 .boardBox {
   flex: none;
-  inline-size: min(100% + 2 * var(--space-4), var(--page-height) - 170px);
+  inline-size: min(100% + 2 * var(--space-4), var(--page-height) - 220px);
   align-self: center;
 }
 
@@ -95,6 +98,10 @@
 }
 
 .toGame {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   color: var(--color-primary);
   display: inline-flex;
   align-items: center;
@@ -105,4 +112,9 @@
 .toggle[aria-pressed='true'] {
   background: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
   border-color: var(--color-primary);
+}
+
+.newGame {
+  flex: none;
+  inline-size: 100%;
 }

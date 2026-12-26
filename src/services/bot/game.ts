@@ -5,7 +5,7 @@
  */
 import type { Color, GameResult } from '../../model/types';
 import { positionKey } from '../analysis/analyseGame';
-import { playUserMove, positionOf, turnOf } from '../game/position';
+import { playUserMove, positionOf } from '../game/position';
 import type { TreeNode } from '../pgn/tree';
 import type { BotLevel } from './levels';
 
@@ -22,6 +22,8 @@ export interface BotGame {
   startedAt: string;
   /** Set once the finished game is in the library. */
   savedGameId?: string;
+  /** After "back" the bot waits on its turn until the user moves on (owner's ask). */
+  paused?: boolean;
 }
 
 export type EndReason = 'mate' | 'stalemate' | 'insufficient' | 'fifty' | 'repetition';
@@ -58,18 +60,16 @@ export function nodesOf(game: Pick<BotGame, 'startFen' | 'moves'>): TreeNode[] {
 export function withMove(game: BotGame, uci: string): BotGame | null {
   const nodes = nodesOf(game);
   const node = playUserMove(nodes[nodes.length - 1]!, uci.slice(0, 2), uci.slice(2), false, 'x');
-  return node ? { ...game, moves: [...game.moves, node.uci] } : null;
+  return node ? { ...game, moves: [...game.moves, node.uci], paused: undefined } : null;
 }
 
-/** "Back": the moves since the user's last turn, and the user's move before them. */
+/**
+ * "Back": one move, the user's or the bot's (owner's ask). The bot then waits, so the user can
+ * go further back or play on from here.
+ */
 export function takeback(game: BotGame): BotGame {
-  const nodes = nodesOf(game);
-  let n = nodes.length - 1;
-  // Back to a position where it is the user's move, at least one move back.
-  do n--;
-  while (n > 0 && turnOf(nodes[n]!.fen) !== game.userColor);
-  if (n < 0 || turnOf(nodes[Math.max(n, 0)]!.fen) !== game.userColor) return game;
-  return { ...game, moves: game.moves.slice(0, n) };
+  if (game.moves.length === 0) return game;
+  return { ...game, moves: game.moves.slice(0, -1), paused: true };
 }
 
 /** Whether the game is over, and how. */

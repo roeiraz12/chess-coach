@@ -39,7 +39,8 @@ function Sentence({ line }: { line: Line }) {
  * The mistake stays visible (lesson 4: a red arrow on the board); the answer is hidden until a
  * try finds it or the user asks for it (🔑).
  *
- * - offer: what the mistake was, and "find a better move".
+ * - offer (the game's analysis): what the mistake was; another move may be played on the board
+ *   right there and is graded live (owner's ask: no separate training mode there).
  * - trying: what to do, the hints taken so far, and the last try's word; hint / 🔑.
  * - done: found (with or without hints) or shown; the better move against the played one,
  *   the engine's line one move per tap, try again; at the line's end, back to the analysis.
@@ -48,7 +49,7 @@ function Sentence({ line }: { line: Line }) {
 export function BetterCard(
   props: BetterMove &
     (
-      | { mode: 'offer'; onFind: () => void }
+      | { mode: 'offer' }
       | {
           mode: 'trying';
           hints: Line[];
@@ -88,9 +89,7 @@ export function BetterCard(
     return (
       <section className={styles.card} aria-label={t('better.title')}>
         {playedLine}
-        <button type="button" className={controls.primary} onClick={props.onFind}>
-          {t('better.find')}
-        </button>
+        <p className={styles.tryHere}>{t('better.tryHere')}</p>
       </section>
     );
   }

@@ -27,6 +27,8 @@ export interface BoardProps {
   bestMove?: string;
   /** The grade of the move that led here: a badge in the corner of its square (lesson 11). */
   badge?: BadgeKind;
+  /** The grade of the next move: a badge where its arrow ends (owner's ask). */
+  nextBadge?: BadgeKind;
   /** The end of a decided game: a mark in the corner of each king's square. */
   kings?: KingMarks;
   /** The exercise's frame (lesson 16): green stays once solved, red flashes on a wrong try. */
@@ -88,6 +90,7 @@ export function Board(props: BoardProps) {
     nextMoveBad,
     bestMove,
     badge,
+    nextBadge,
   } = props;
   const marks = props.marks?.join(' ') ?? '';
   const focus = props.focus?.join(' ') ?? '';
@@ -111,6 +114,13 @@ export function Board(props: BoardProps) {
       // chessground draws custom SVG in a 100×100 box over the square: the badge goes top-right.
       const html = `<g transform="translate(58 2) scale(0.4)">${badgeSvg(badge)}</g>`;
       shapes.push({ orig: squares(lastMove)[1], customSvg: { html } });
+    }
+    if (nextBadge && nextMove) {
+      // Top-right like the other badge; bottom-right if that one is on the same square.
+      const to = squares(nextMove)[1];
+      const shared = badge && lastMove && squares(lastMove)[1] === to;
+      const html = `<g transform="translate(58 ${shared ? 58 : 2}) scale(0.4)">${badgeSvg(nextBadge)}</g>`;
+      shapes.push({ orig: to, customSvg: { html } });
     }
     for (const a of arrows.split(' ').filter(Boolean)) {
       const [uci, brush] = a.split(':') as [string, string];
@@ -155,6 +165,7 @@ export function Board(props: BoardProps) {
     nextMoveBad,
     bestMove,
     badge,
+    nextBadge,
     whiteKing,
     blackKing,
     marks,

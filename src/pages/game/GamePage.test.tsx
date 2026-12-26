@@ -138,7 +138,7 @@ describe('game screen', () => {
     );
   });
 
-  it('offers "what was better?" on the user\'s own mistake and plays the engine line', async () => {
+  it("shows the user's own mistake before it, where another move may be tried", async () => {
     await openScholar(['g7g6', 'h5f3', 'g8f6']);
     // The game is analysed: its summary pops up, the user (Black) against the opponent.
     const summary = await screen.findByRole('dialog', { name: 'סיכום המשחק' });
@@ -165,48 +165,11 @@ describe('game screen', () => {
     // Before the mistake (owner's feedback): standing on 3. Qh5, where Black is about to go wrong.
     await userEvent.click(screen.getByRole('button', { name: /h5/ }));
     expect(card()).toHaveTextContent(/טעות חמורה · שיחקת.*f6/);
-    await userEvent.click(screen.getByRole('button', { name: 'מצא מסע טוב יותר' }));
-    // Training mode: the analysis controls and the move list step aside, a bar says where we are.
-    expect(screen.getByText(/אימון/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'הבא' })).toBeNull();
-    expect(screen.queryByRole('tab', { name: 'מסעים' })).toBeNull();
-    // The exercise (A4.2): the answer and the explanation are hidden until a try or 🔑.
-    expect(card()).toHaveTextContent(/תורך: מצא מסע טוב יותר/);
-    expect(card()).not.toHaveTextContent(/עדיף/);
-    expect(screen.queryByRole('region', { name: 'הסבר' })).toBeNull();
-    // Graded hints: the idea, the piece, the square.
-    await userEvent.click(screen.getByRole('button', { name: 'רמז ראשון' }));
-    expect(card()).toHaveTextContent(/ליריב יש איום מט/);
-    await userEvent.click(screen.getByRole('button', { name: 'רמז שני' }));
-    expect(card()).toHaveTextContent(/הכלי: הרגלי ב-.?g7/);
-    await userEvent.click(screen.getByRole('button', { name: 'רמז שלישי' }));
-    expect(card()).toHaveTextContent(/לאן: .?g6/);
-    expect(screen.getByRole('button', { name: 'רמז שלישי' })).toBeDisabled();
-    expect(screen.queryByRole('region', { name: 'הסבר' })).toBeNull();
-    // 🔑: the move is played, then the explanation and the line.
-    await userEvent.click(screen.getByRole('button', { name: '🔑 פתרון' }));
-    expect(card()).toHaveTextContent(/🔑 הפתרון:.*עדיף:.*g6/);
-    const explanation = screen.getByRole('region', { name: 'הסבר' });
-    // From "why" down only: the card above already shows the moves and evals.
-    expect(explanation).not.toHaveTextContent(/האיום של היריב|סיכויי הניצחון|מומלץ/);
-    expect(explanation).toHaveTextContent(/למה זה גרוע.*אחרי המסע שלך ליריב יש מט/);
-    // One engine move per tap.
-    await userEvent.click(screen.getByRole('button', { name: /המסע הבא.*1\/2/ }));
-    await userEvent.click(screen.getByRole('button', { name: /המסע הבא.*2\/2/ }));
-    // At the line's end, the way back to the analysis takes the main button's place.
-    expect(screen.queryByRole('button', { name: /המסע הבא/ })).toBeNull();
-    // The result is kept for the daily review (A4.3): shown = a miss, after 3 hints.
-    await waitFor(async () =>
-      expect((await db.trainingItems.toArray()).map((i) => i.history)).toEqual([
-        [expect.objectContaining({ result: 'wrong', hintsUsed: 3 })],
-      ]),
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'חזרה לניתוח המשחק' }));
-    // Back where the user was: before the mistake, the line gone, the analysis controls back.
-    expect(current()).toMatch(/h5/);
-    expect(card()).toHaveTextContent(/מצא מסע טוב יותר/);
-    expect(screen.queryByText(/אימון/)).toBeNull();
-    expect(screen.queryByText('קו המנוע')).toBeNull();
+    // No training mode in the analysis (owner's ask): the mistake stays as a line, and another
+    // move may be played right there on the board.
+    expect(card()).toHaveTextContent(/אפשר לשחק כאן מסע אחר/);
+    expect(screen.queryByRole('button', { name: 'מצא מסע טוב יותר' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'הבא' })).toBeInTheDocument();
     // White's mate is the opponent's move: no card there.
     await userEvent.keyboard('{End}');
     expect(card()).toBeNull();

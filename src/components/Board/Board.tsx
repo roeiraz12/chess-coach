@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Chessground } from '@lichess-org/chessground';
 import type { Api } from '@lichess-org/chessground/api';
 import type { DrawShape } from '@lichess-org/chessground/draw';
@@ -49,6 +49,10 @@ export function Board(props: BoardProps) {
   useEffect(() => {
     onMove.current = props.onMove;
   });
+  // Counts the user's moves. chessground moves the piece itself; if the page ignores the move
+  // (e.g. while a try is checked) the fen prop stays the same, and without this the board would
+  // keep the moved piece while the dots came from the real position (the owner's bug).
+  const [moves, setMoves] = useState(0);
 
   useEffect(() => {
     if (!el.current) return;
@@ -58,7 +62,12 @@ export function Board(props: BoardProps) {
       movable: {
         free: false,
         showDests: true,
-        events: { after: (orig, dest) => onMove.current(orig, dest) },
+        events: {
+          after: (orig, dest) => {
+            onMove.current(orig, dest);
+            setMoves((n) => n + 1);
+          },
+        },
       },
       premovable: { enabled: false },
       draggable: { showGhost: true },
@@ -144,6 +153,7 @@ export function Board(props: BoardProps) {
     blackKing,
     marks,
     arrows,
+    moves,
   ]);
 
   return (

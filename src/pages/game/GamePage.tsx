@@ -411,6 +411,7 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
               notation={notation}
               onSelect={(id) => dispatch({ type: 'goto', id })}
               badgeOf={(id) => gradeAt(mainPly.get(id))}
+              userColor={game.userColor}
             />
           )}
           {/* Under the moves (A2.3); only once the engine has said something. */}

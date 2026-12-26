@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, type ReactNode } from 'react';
-import { displaySan, nagText } from '../../services/pgn/notation';
+import { displaySan, nagText, shownNumber } from '../../services/pgn/notation';
 import type { GameTree, TreeNode } from '../../services/pgn/tree';
-import type { MoveNotation } from '../../model/types';
+import type { Color, MoveNotation } from '../../model/types';
 import { GradeBadge } from '../GradeBadge/GradeBadge';
 import type { BadgeKind } from '../GradeBadge/badges';
 import { t } from '../../i18n/t';
@@ -19,6 +19,8 @@ interface Props {
   onSelect: (id: string) => void;
   /** The grade badge of a main-line move, once it is analysed (A3). */
   badgeOf?: (nodeId: string) => BadgeKind | undefined;
+  /** The user's side: the columns' heads say "me" and "opponent" (owner's ask). */
+  userColor?: Color | null;
 }
 
 /**
@@ -27,7 +29,7 @@ interface Props {
  * (owner's choice). Variations and comments sit between rows, as a flowing line.
  * Every move is a button: tap to jump there. Moves are LTR inside the RTL page (lesson 3).
  */
-export function MoveList({ tree, free, cursor, notation, onSelect, badgeOf }: Props) {
+export function MoveList({ tree, free, cursor, notation, onSelect, badgeOf, userColor }: Props) {
   const box = useRef<HTMLDivElement>(null);
 
   // Keep the current move in sight inside the list only: scrollIntoView would also scroll the
@@ -55,8 +57,8 @@ export function MoveList({ tree, free, cursor, notation, onSelect, badgeOf }: Pr
       onClick={() => onSelect(n.id)}
     >
       {LRI}
-      {/* White moves always show "12."; a black move shows "12..." only after a break. */}
-      {withNumber || !n.moveNumber.endsWith('...') ? `${n.moveNumber} ` : ''}
+      {/* White moves always show "12."; a black move shows its number only after a break. */}
+      {withNumber || !n.moveNumber.endsWith('...') ? `${shownNumber(n.moveNumber)} ` : ''}
       {displaySan(n.san, notation)}
       {nagText(n.nags)}
       {PDI}
@@ -123,7 +125,7 @@ export function MoveList({ tree, free, cursor, notation, onSelect, badgeOf }: Pr
     let open: { num: string; white: TreeNode | null } | null = null;
     const closeRow = (black: TreeNode | null) => {
       if (!open && !black) return;
-      const row = open ?? { num: black!.moveNumber.replace('...', '.'), white: null };
+      const row = open ?? { num: shownNumber(black!.moveNumber), white: null };
       const key = (row.white ?? black)!.id;
       out.push(
         <Fragment key={`row-${key}`}>
@@ -172,8 +174,13 @@ export function MoveList({ tree, free, cursor, notation, onSelect, badgeOf }: Pr
   };
 
   const root = tree.nodes[tree.rootId]!;
+  const head = (color: Color) =>
+    t(userColor ? (color === userColor ? 'moves.me' : 'moves.opponent') : `moves.${color}`);
   return (
     <div ref={box} className={styles.list}>
+      <span className={styles.head} aria-hidden="true" />
+      <span className={styles.head}>{head('white')}</span>
+      <span className={styles.head}>{head('black')}</span>
       {root.comment && <span className={`${styles.comment} ${styles.wide}`}>{root.comment}</span>}
       {mainTable()}
       {free && (

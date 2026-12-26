@@ -22,6 +22,12 @@ export function clockText(ms: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 }
 
-/** "12. Nf3" or "12... Nf3": a move as it is written in the list, number first. */
+/**
+ * The move number as shown: "12." for both sides (owner's ask: one dot, never "12...").
+ * The tree keeps "12..." for a Black move, so code can still tell the sides apart.
+ */
+export const shownNumber = (moveNumber: string) => moveNumber.replace('...', '.');
+
+/** "12. Nf3": a move as it is written in the list, number first. */
 export const moveLabel = (node: { moveNumber: string; san: string }, notation: MoveNotation) =>
-  `${node.moveNumber} ${displaySan(node.san, notation)}`;
+  `${shownNumber(node.moveNumber)} ${displaySan(node.san, notation)}`;

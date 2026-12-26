@@ -39,7 +39,7 @@ export function TimeChart({
   titleId: string;
   /** The user's moves that have a time, in game order. */
   moves: MoveAnalysis[];
-  /** "12... Nf3" for a ply. */
+  /** "12. Nf3" for a ply. */
   labelOf: (ply: number) => string;
   onJump: (ply: number) => void;
 }) {

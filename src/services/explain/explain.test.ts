@@ -56,7 +56,7 @@ describe('the explanation card (templates, offline)', () => {
     });
     const why = text(fields, 'why')!;
     expect(why[0]).toBe('הפרש ב-c5 נשאר בלי הגנה.');
-    expect(why[1]).toMatch(/היריב לוקח אותו: 1\.\.\. dxc5/);
+    expect(why[1]).toMatch(/היריב לוקח אותו: 1\. dxc5/);
     expect(why[2]).toBe('הפסדת 3 נקודות חומר.');
     expect(text(fields, 'best')).toEqual(['Ng5 (+2.5)']);
     expect(text(fields, 'principle')).toEqual(['לפני כל מסע: האם כל הכלים שלי מוגנים?']);

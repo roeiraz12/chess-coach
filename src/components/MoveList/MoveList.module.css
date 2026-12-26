@@ -19,6 +19,18 @@
   border-radius: var(--radius);
 }
 
+.head {
+  position: sticky;
+  inset-block-start: calc(-1 * var(--space-2));
+  z-index: 1;
+  padding-block: var(--space-1);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-align: center;
+}
+
 .move {
   min-block-size: var(--touch-target);
   padding: 0 var(--space-2);

@@ -233,7 +233,7 @@ describe('game screen', () => {
     expect(screen.getByRole('tab', { name: 'סיכום' })).toHaveAttribute('aria-selected', 'true');
     const opening = await screen.findByRole('region', { name: 'פתיחה' });
     expect(opening).toHaveTextContent(/Bishop's Opening/);
-    expect(opening).toHaveTextContent(/יציאה מהספר:.*3\.\.\. ♘f6/);
+    expect(opening).toHaveTextContent(/יציאה מהספר:.*3\. ♘f6/);
     expect(screen.queryByRole('button', { name: /e4/ })).toBeNull(); // the move list is hidden
     await userEvent.click(screen.getByRole('tab', { name: 'מסעים' }));
     expect(screen.getByRole('button', { name: /e4/ })).toBeInTheDocument();
@@ -242,7 +242,7 @@ describe('game screen', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'סיכום' }));
     const key = screen.getByRole('region', { name: 'רגעי מפתח' });
     expect(within(key).getAllByRole('button')).toHaveLength(1);
-    expect(within(key).getByRole('button')).toHaveTextContent(/3\.\.\..*♘f6.*טעות חמורה.*−\d+%/);
+    expect(within(key).getByRole('button')).toHaveTextContent(/3\..*♘f6.*טעות חמורה.*−\d+%/);
     expect(screen.queryByRole('region', { name: 'רגעים טובים' })).toBeNull();
     expect(screen.getAllByTestId('graph-mark')).toHaveLength(1);
     // A tap: back in the moves, before the mistake, where "what was better?" waits.

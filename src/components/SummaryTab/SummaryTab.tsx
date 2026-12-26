@@ -1,6 +1,6 @@
 import type { Game, GameAnalysis, MoveNotation } from '../../model/types';
 import type { TreeNode } from '../../services/pgn/tree';
-import { displaySan, moveLabel } from '../../services/pgn/notation';
+import { displaySan, moveLabel, shownNumber } from '../../services/pgn/notation';
 import { turnOf } from '../../services/game/position';
 import { winChange } from '../../services/analysis/moments';
 import { t, type StringKey } from '../../i18n/t';
@@ -68,7 +68,7 @@ export function SummaryTab({
                 >
                   <span className={styles.move}>
                     <span className={styles.number}>
-                      <ChessToken>{node.moveNumber}</ChessToken>
+                      <ChessToken>{shownNumber(node.moveNumber)}</ChessToken>
                     </span>
                     <ChessToken>{displaySan(node.san, notation)}</ChessToken>
                   </span>

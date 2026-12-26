@@ -1,6 +1,7 @@
 .wrap {
   /* The board is never affected by RTL (spec 5.4). */
   direction: ltr;
+  position: relative; /* the promotion picker lies over the board */
   inline-size: 100%;
   touch-action: none;
 }
@@ -79,4 +80,31 @@
     outline: 3px solid transparent;
     outline-offset: 2px;
   }
+}
+
+/* The promotion picker: the board dimmed, four pieces in the promotion square's column. */
+.wrap .promotion {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: rgb(0 0 0 / 35%);
+}
+
+.choice {
+  position: absolute;
+  inline-size: 12.5%;
+  block-size: 12.5%;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #f4f1ea;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+}
+
+.choice :global(piece) {
+  position: static;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
 }

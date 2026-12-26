@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { createElement, useEffect, useRef, useState } from 'react';
 import { Chessground } from '@lichess-org/chessground';
 import type { Api } from '@lichess-org/chessground/api';
 import type { DrawShape } from '@lichess-org/chessground/draw';
@@ -57,6 +57,13 @@ export function Board(props: BoardProps) {
   // (e.g. while a try is checked) the fen prop stays the same, and without this the board would
   // keep the moved piece while the dots came from the real position (the owner's bug).
   const [moves, setMoves] = useState(0);
+  // A pawn on the last rank waits here for the user's choice of piece (owner's ask: no automatic
+  // queen). Every board gets it: analysis, training and the bot.
+  const [promotion, setPromotion] = useState<{
+    from: string;
+    to: string;
+    color: 'white' | 'black';
+  } | null>(null);
 
   useEffect(() => {
     if (!el.current) return;
@@ -68,6 +75,11 @@ export function Board(props: BoardProps) {
         showDests: true,
         events: {
           after: (orig, dest) => {
+            const piece = ground.current?.state.pieces.get(dest);
+            if (piece?.role === 'pawn' && (dest[1] === '1' || dest[1] === '8')) {
+              setPromotion({ from: orig, to: dest, color: piece.color });
+              return;
+            }
             onMove.current(orig, dest);
             setMoves((n) => n + 1);
           },
@@ -174,9 +186,66 @@ export function Board(props: BoardProps) {
     moves,
   ]);
 
+  function promote(letter: string | null) {
+    if (promotion && letter) onMove.current(promotion.from, promotion.to + letter);
+    setPromotion(null);
+    setMoves((n) => n + 1); // back to the position the page gives, if nothing was chosen
+  }
+
   return (
     <div className={styles.wrap} dir="ltr" data-frame={props.frame}>
       <div ref={el} className={styles.board} />
+      {promotion && <PromotionPicker {...promotion} orientation={orientation} onPick={promote} />}
+    </div>
+  );
+}
+
+const PROMOTION = [
+  { letter: 'q', role: 'queen' },
+  { letter: 'n', role: 'knight' },
+  { letter: 'r', role: 'rook' },
+  { letter: 'b', role: 'bishop' },
+] as const;
+
+/**
+ * Four pieces in the promotion square's column, from the board's edge inwards (like Lichess).
+ * A tap outside takes the pawn back.
+ */
+function PromotionPicker(props: {
+  to: string;
+  color: 'white' | 'black';
+  orientation: 'white' | 'black';
+  onPick: (letter: string | null) => void;
+}) {
+  const file = props.to.charCodeAt(0) - 97;
+  const column = props.orientation === 'white' ? file : 7 - file;
+  const atTop = (props.to[1] === '8') === (props.orientation === 'white');
+  return (
+    <div
+      className={`${styles.promotion} cg-wrap`}
+      role="dialog"
+      aria-label={t('board.promotion')}
+      onClick={() => props.onPick(null)}
+    >
+      {PROMOTION.map((p, i) => (
+        <button
+          key={p.letter}
+          type="button"
+          className={styles.choice}
+          style={{
+            insetInlineStart: `${column * 12.5}%`,
+            [atTop ? 'insetBlockStart' : 'insetBlockEnd']: `${i * 12.5}%`,
+          }}
+          aria-label={t(`board.piece.${p.role}`)}
+          onClick={(e) => {
+            e.stopPropagation();
+            props.onPick(p.letter);
+          }}
+        >
+          {/* chessground's piece images are drawn for <piece class="role color"> in .cg-wrap. */}
+          {createElement('piece', { className: `${p.role} ${props.color}` })}
+        </button>
+      ))}
     </div>
   );
 }

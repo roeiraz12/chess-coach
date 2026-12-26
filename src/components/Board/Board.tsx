@@ -33,6 +33,8 @@ export interface BoardProps {
   frame?: 'correct' | 'wrong';
   /** Squares to mark with a circle: the hints of "find a better move" (A4.2). */
   marks?: string[];
+  /** Squares hint 1 names (e.g. the pinned piece and what is behind it): yellow circles. */
+  focus?: string[];
   /** Extra arrows, e.g. piece safety (A5): red for danger, green for a chance. */
   arrows?: { uci: string; brush: 'red' | 'green' }[];
   onMove: (from: string, to: string) => void;
@@ -88,6 +90,7 @@ export function Board(props: BoardProps) {
     badge,
   } = props;
   const marks = props.marks?.join(' ') ?? '';
+  const focus = props.focus?.join(' ') ?? '';
   const arrows = props.arrows?.map((a) => `${a.uci}:${a.brush}`).join(' ') ?? '';
   // Primitives, so a new `kings` object with the same marks does not reset the board.
   const whiteKing = props.kings?.white;
@@ -112,6 +115,9 @@ export function Board(props: BoardProps) {
     for (const a of arrows.split(' ').filter(Boolean)) {
       const [uci, brush] = a.split(':') as [string, string];
       shapes.push(arrow(uci, brush));
+    }
+    for (const sq of focus.split(' ').filter(Boolean)) {
+      shapes.push({ orig: sq as Key, brush: 'yellow' });
     }
     for (const sq of marks.split(' ').filter(Boolean)) {
       shapes.push({ orig: sq as Key, brush: 'green' });
@@ -152,6 +158,7 @@ export function Board(props: BoardProps) {
     whiteKing,
     blackKing,
     marks,
+    focus,
     arrows,
     moves,
   ]);

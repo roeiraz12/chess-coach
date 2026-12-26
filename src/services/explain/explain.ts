@@ -33,13 +33,14 @@ export interface ExplanationField {
 }
 
 /** A template with chess tokens in its {placeholders}: "{piece} ב-{square}" → parts. */
-export function fill(key: StringKey, params: Record<string, Part>): Line {
+export function fill(key: StringKey, params: Record<string, Part | Line>): Line {
   return t(key)
     .split(/(\{\w+\})/)
     .filter((s) => s !== '')
-    .map((s) => {
+    .flatMap((s): Part[] => {
       const m = /^\{(\w+)\}$/.exec(s);
-      return m && m[1]! in params ? params[m[1]!]! : s;
+      const value = m && m[1]! in params ? params[m[1]!]! : s;
+      return Array.isArray(value) ? value : [value];
     });
 }
 

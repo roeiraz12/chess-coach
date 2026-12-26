@@ -22,6 +22,12 @@ import {
 
 const SLIDERS = new Set(['bishop', 'rook', 'queen']);
 
+/** Two enemy pieces on one line from an attacker: the front one, and the one behind it. */
+export interface LinePair {
+  front: Square;
+  back: Square;
+}
+
 /**
  * Pins and skewers by the piece on `square`: an enemy piece it attacks, with another behind it.
  * `pinned` lists the pinned pieces (the front ones).
@@ -29,9 +35,15 @@ const SLIDERS = new Set(['bishop', 'rook', 'queen']);
 function lineTactics(
   pos: Position,
   square: Square,
-): { pin: boolean; skewer: boolean; pinned: Square[] } {
+): { pin: boolean; skewer: boolean; pinned: Square[]; pins: LinePair[]; skewers: LinePair[] } {
   const piece = pos.board.get(square);
-  const found = { pin: false, skewer: false, pinned: [] as Square[] };
+  const found = {
+    pin: false,
+    skewer: false,
+    pinned: [] as Square[],
+    pins: [] as LinePair[],
+    skewers: [] as LinePair[],
+  };
   if (!piece || !SLIDERS.has(piece.role)) return found;
   const enemy = opposite(piece.color);
   const occupied = pos.board.occupied;
@@ -45,10 +57,81 @@ function lineTactics(
       if (b === 'king' || (f !== 'king' && VALUE[b] > VALUE[f])) {
         found.pin = true;
         found.pinned.push(front);
-      } else if (b !== 'pawn' && (f === 'king' || VALUE[f] > VALUE[b])) found.skewer = true;
+        found.pins.push({ front, back });
+      } else if (b !== 'pawn' && (f === 'king' || VALUE[f] > VALUE[b])) {
+        found.skewer = true;
+        found.skewers.push({ front, back });
+      }
     }
   }
   return found;
+}
+
+/** All pins by the `color` side's long-range pieces. */
+function pinsBy(pos: Position, color: 'white' | 'black'): LinePair[] {
+  const pins: LinePair[] = [];
+  for (const sq of pos.board[color]) {
+    if (SLIDERS.has(pos.board.getRole(sq)!)) pins.push(...lineTactics(pos, sq).pins);
+  }
+  return pins;
+}
+
+/**
+ * The squares behind a tactic of a move, for a hint that names them (owner's ask: not only
+ * "there is a pin here", but on which piece). `pos` is the position before the move.
+ */
+export type TacticFocus =
+  | { kind: 'fork'; targets: Square[] }
+  | { kind: 'pin'; made: boolean; front: Square; back: Square }
+  | { kind: 'skewer'; front: Square; back: Square }
+  | { kind: 'discovered-attack'; piece: Square; target: Square }
+  | { kind: 'back-rank-mate' | 'mate-threat'; king: Square };
+
+export function focusOf(
+  pos: Position,
+  move: NormalMove,
+  tactic: TacticalTheme,
+): TacticFocus | undefined {
+  const mover = pos.turn;
+  const enemy = opposite(mover);
+  const next = after(pos, move);
+  switch (tactic) {
+    case 'fork': {
+      const targets = valuableTargets(next, move.to);
+      return targets.length >= 2 ? { kind: 'fork', targets: targets.slice(0, 2) } : undefined;
+    }
+    case 'pin': {
+      const made = lineTactics(next, move.to).pins[0];
+      if (made) return { kind: 'pin', made: true, ...made };
+      // Using a pin that is there: one the moved piece attacks, or a pinned defender.
+      const hit = attacks(next.board.get(move.to)!, move.to, next.board.occupied);
+      const used = pinsBy(next, mover).find((p) => hit.has(p.front));
+      if (used) return { kind: 'pin', made: false, ...used };
+      const defenders = attackersOf(pos, move.to, enemy);
+      const held = pinsBy(pos, mover).find((p) => defenders.has(p.front));
+      return held ? { kind: 'pin', made: false, ...held } : undefined;
+    }
+    case 'skewer': {
+      const pair = lineTactics(next, move.to).skewers[0];
+      return pair ? { kind: 'skewer', ...pair } : undefined;
+    }
+    case 'discovered-attack': {
+      for (const sq of next.board[mover]) {
+        if (sq === move.to || !SLIDERS.has(next.board.getRole(sq)!)) continue;
+        const before = new Set(valuableTargets(pos, sq));
+        const target = valuableTargets(next, sq).find((t) => !before.has(t) && t !== move.to);
+        if (target !== undefined) return { kind: 'discovered-attack', piece: sq, target };
+      }
+      return undefined;
+    }
+    case 'back-rank-mate':
+    case 'mate-threat': {
+      const king = pos.board.kingOf(enemy);
+      return king === undefined ? undefined : { kind: tactic, king };
+    }
+    default:
+      return undefined;
+  }
 }
 
 /** What the move does, as tags. `pos` is the position before it. */

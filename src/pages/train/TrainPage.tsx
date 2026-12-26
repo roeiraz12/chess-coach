@@ -275,6 +275,7 @@ function ExerciseBoard({
                 ]
               : undefined
           }
+          focus={trying && ex && hints && ex.hints >= 1 ? hints.focus.map(makeSquare) : undefined}
           onMove={(from, to) => {
             if (trying) {
               if (exercise.trying) void exercise.tryMove(node, from, to, chess960);

@@ -71,11 +71,16 @@ export function BetterCard(
         }
     ),
 ) {
+  // In the exercise no grade word ("missed win"...): it is not always right (owner's ask).
   const playedLine = (
     <span className={styles.line}>
-      <GradeBadge kind={props.grade} />
-      {t(BADGE_LABEL[props.grade])} · {t('better.played')}{' '}
-      <ChessToken>{`${props.played} (${props.playedEval})`}</ChessToken>
+      {props.mode === 'offer' && (
+        <>
+          <GradeBadge kind={props.grade} />
+          {t(BADGE_LABEL[props.grade])} ·{' '}
+        </>
+      )}
+      {t('better.played')} <ChessToken>{`${props.played} (${props.playedEval})`}</ChessToken>
     </span>
   );
 

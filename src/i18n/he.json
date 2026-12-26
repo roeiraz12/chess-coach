@@ -374,5 +374,12 @@
   "hint.threat.engine": "ליריב יש איום. מה הוא רוצה לעשות?",
   "hint.general": "יש מסע טוב יותר. מה השתנה במסע האחרון של היריב?",
   "hint.piece": "הכלי: ה{piece} ב-{square}.",
-  "hint.target": "לאן: {square}."
+  "hint.target": "לאן: {square}.",
+  "hint.pieceAt": "ה{piece} ב-{square}",
+  "hint.focus.fork": "אפשר לתקוף יחד את {a} ואת {b}.",
+  "hint.focus.pinMade": "אפשר לרתק את {front} אל {back}.",
+  "hint.focus.pin": "הכלי המרותק: {front}. מאחוריו: {back}.",
+  "hint.focus.skewer": "{front} ו{back} באותו קו.",
+  "hint.focus.discovered": "פתח את הקו של {piece} אל {target}.",
+  "hint.focus.king": "המטרה: {king}."
 }

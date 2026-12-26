@@ -248,6 +248,8 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           ...(ex.hints >= 3 ? [makeSquare(exHints.target.square)] : []),
         ]
       : undefined;
+  const focusSquares =
+    ex?.phase === 'trying' && exHints && ex.hints >= 1 ? exHints.focus.map(makeSquare) : undefined;
 
   function onCommand(cmd: NavCommand) {
     if (cmd === 'flip') setOrientation((o) => (o === 'white' ? 'black' : 'white'));
@@ -286,6 +288,7 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
                 : undefined
           }
           marks={hintSquares}
+          focus={focusSquares}
           badge={badgeFor(nav.cursor)}
           kings={kings}
           onMove={(from, to) => {

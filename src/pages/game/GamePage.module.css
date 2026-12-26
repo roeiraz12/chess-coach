@@ -25,7 +25,7 @@
    * two rows of moves: the other rows need about 194px (players 2 × 28, level row 48,
    * buttons 56, gaps 34).
    */
-  inline-size: min(100% + 2 * var(--space-4), var(--page-height) - 250px + 14px);
+  inline-size: min(100% + 2 * var(--space-4), var(--page-height) - 250px + 24px);
   align-self: center;
   display: flex;
   gap: 2px;

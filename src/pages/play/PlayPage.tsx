@@ -282,7 +282,13 @@ function GameScreen({
         {botClock !== undefined && <Clock ms={botClock} running={botTurn && !botWaits} />}
       </div>
       <div className={styles.boardBox} dir="ltr">
-        {game.evalBar && <EvalBar winPct={evalAt(fen)?.winPct} orientation={game.userColor} />}
+        {game.evalBar && (
+          <EvalBar
+            winPct={evalAt(fen)?.winPct}
+            ev={evalAt(fen)?.eval}
+            orientation={game.userColor}
+          />
+        )}
         <Board
           fen={fen}
           orientation={game.userColor}

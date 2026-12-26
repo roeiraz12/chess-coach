@@ -203,7 +203,7 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
     <section className={styles.page}>
       <PlayerRow game={game} color={top} clock={clockAt(path, top)} />
       <div className={styles.boardBox} dir="ltr">
-        <EvalBar winPct={here?.winPct} orientation={orientation} />
+        <EvalBar winPct={here?.winPct} ev={here?.eval} orientation={orientation} />
         <Board
           fen={fen}
           orientation={orientation}

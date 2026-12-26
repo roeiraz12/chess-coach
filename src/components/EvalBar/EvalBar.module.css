@@ -1,9 +1,14 @@
+/* Wide enough to read as an eval bar, with its number (owner's ask). */
 .bar {
+  position: relative;
   flex: none;
-  inline-size: 12px;
-  border-radius: 0 4px 4px 0; /* flush with the screen edge */
+  inline-size: 22px;
+  border-radius: 0 6px 6px 0; /* flush with the screen edge */
   overflow: hidden;
   background: #403d39;
+  /* A frame, so the light part does not melt into the page's background. */
+  border: 1px solid #6f6a62;
+  border-inline-start: 0;
   display: flex;
   flex-direction: column-reverse; /* white grows from the bottom */
 }
@@ -15,6 +20,44 @@
 .white {
   background: #f4f1ea;
   transition: block-size 0.3s ease;
+}
+
+/* The middle: an equal position. */
+.middle {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  block-size: 2px;
+  margin-block-start: -1px;
+  background: #c08a2c;
+  opacity: 0.8;
+}
+
+.label {
+  position: absolute;
+  inset-inline: 0;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  letter-spacing: -0.3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.label[data-at='bottom'] {
+  inset-block-end: 3px;
+}
+
+.label[data-at='top'] {
+  inset-block-start: 3px;
+}
+
+.label[data-side='white'] {
+  color: #403d39;
+}
+
+.label[data-side='black'] {
+  color: #f4f1ea;
 }
 
 .unknown {

@@ -17,6 +17,16 @@ export function botName(game: Pick<BotGame, 'level'>): string {
 
 const pgnDate = (iso: string) => iso.slice(0, 10).replace(/-/g, '.');
 
+/** "0:09:58.1": a clock in the PGN, to the tenth of a second. */
+function clk(ms: number): string {
+  const tenths = Math.max(0, Math.floor(ms / 100));
+  const h = Math.floor(tenths / 36000);
+  const m = Math.floor((tenths % 36000) / 600);
+  const s = Math.floor((tenths % 600) / 10);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${h}:${pad(m)}:${pad(s)}.${tenths % 10}`;
+}
+
 export function botPgn(game: BotGame, nodes: TreeNode[], end: GameEnd, userName: string): string {
   const bot = botName(game);
   const headers = new Map<string, string>([
@@ -28,10 +38,17 @@ export function botPgn(game: BotGame, nodes: TreeNode[], end: GameEnd, userName:
     ['Result', end.result],
     [game.userColor === 'white' ? 'BlackElo' : 'WhiteElo', String(BOT_LEVELS[game.level].elo)],
   ]);
+  // On the clock: the time control and each move's clock, as Chess.com writes them, so the
+  // analysis can look at the time (owner's ask).
+  if (game.clock) headers.set('TimeControl', String(game.clock.initialMs / 1000));
+  const left = game.clock?.left ?? [];
   const pgn = defaultGame<PgnNodeData>(() => headers);
   extend(
     pgn.moves,
-    nodes.slice(1).map((n) => ({ san: n.san })),
+    nodes.slice(1).map((n, i) => ({
+      san: n.san,
+      ...(left[i] !== undefined ? { comments: [`[%clk ${clk(left[i])}]`] } : {}),
+    })),
   );
   return makePgn(pgn);
 }

@@ -3,19 +3,27 @@ import { Link } from 'react-router';
 import { Board } from '../../components/Board/Board';
 import { ChessToken } from '../../components/ChessToken';
 import { kingMarksOf } from '../../components/Board/kingMarks';
+import { EvalBar } from '../../components/EvalBar/EvalBar';
+import { useLiveEval } from '../game/useLiveEval';
+import { clockText } from '../../services/pgn/notation';
 import { useMoveSound } from '../../hooks/useMoveSound';
 import { useProfile } from '../../hooks/useProfile';
 import { t } from '../../i18n/t';
 import { botMove } from '../../services/bot/bot';
 import {
+  CLOCK_MINUTES,
+  clockLeft,
   endOf,
   loadBotGame,
   loadSetup,
   newGame,
   nodesOf,
+  resume,
   saveBotGame,
   saveSetup,
   takeback,
+  timeEnd,
+  withFlag,
   withMove,
   type BotGame,
   type BotSetup,
@@ -32,6 +40,8 @@ import styles from './PlayPage.module.css';
 
 /** The bot answers after a short pause, so the user sees what it played (A5). */
 const BOT_DELAY_MS = 500;
+/** The eval bar's engine work per position: quick, so the bot's move never waits long. */
+const EVAL_BAR_NODES = 50_000;
 
 const levelName = (level: BotLevel) =>
   level === STRONG ? t('play.strong') : t('play.levelN', { n: level });
@@ -61,7 +71,15 @@ export function PlayPage() {
       key={game.id}
       game={game}
       onChange={setGame}
-      onNew={() => start({ ...setup, level: game.level, safety: game.safety })}
+      onNew={() =>
+        start({
+          ...setup,
+          level: game.level,
+          safety: game.safety,
+          evalBar: game.evalBar ?? false,
+          minutes: game.clock ? game.clock.initialMs / 60_000 : null,
+        })
+      }
       onSetup={() => setGame(null)}
     />
   );
@@ -121,6 +139,38 @@ function SetupScreen({ setup, onStart }: { setup: BotSetup; onStart: (s: BotSetu
           ))}
         </div>
       </fieldset>
+      <fieldset className={styles.group}>
+        <legend className={styles.legend}>{t('play.clock')}</legend>
+        <div className={controls.row}>
+          {CLOCK_MINUTES.map((minutes) => (
+            <button
+              key={String(minutes)}
+              type="button"
+              className={styles.choice}
+              aria-pressed={(s.minutes ?? null) === minutes}
+              onClick={() => set({ ...s, minutes })}
+            >
+              {minutes ? t('play.minutes', { n: minutes }) : t('play.noClock')}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className={styles.group}>
+        <legend className={styles.legend}>{t('play.evalBar')}</legend>
+        <div className={controls.row}>
+          {([true, false] as const).map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              className={styles.choice}
+              aria-pressed={(s.evalBar ?? false) === on}
+              onClick={() => set({ ...s, evalBar: on })}
+            >
+              {t(on ? 'play.shown' : 'play.hidden')}
+            </button>
+          ))}
+        </div>
+      </fieldset>
       <button
         type="button"
         className={`${controls.primary} ${styles.start}`}
@@ -148,12 +198,36 @@ function GameScreen({
   const node = nodes[nodes.length - 1]!;
   const { fen } = node;
   const turn = turnOf(fen);
-  const end = endOf(nodes);
+  const end = endOf(nodes) ?? timeEnd(game);
   const botTurn = !end && turn !== game.userColor;
   // After "back", the bot waits on its turn until the user lets it play.
   const botWaits = botTurn && game.paused === true;
   const [engineError, setEngineError] = useState(false);
   useMoveSound(node, profile?.settings.sounds ?? true);
+
+  // The clocks tick while the game is on; the side whose time runs out loses.
+  const [now, setNow] = useState(() => Date.now());
+  const ticking = game.clock !== undefined && !end;
+  useEffect(() => {
+    if (!ticking) return;
+    const timer = setInterval(() => setNow(Date.now()), 200);
+    return () => clearInterval(timer);
+  }, [ticking]);
+  useEffect(() => {
+    const flagged = ticking ? withFlag(game, now) : undefined;
+    if (flagged) onChange(flagged);
+  });
+  const botColor = game.userColor === 'white' ? 'black' : 'white';
+  const botClock = clockLeft(game, botColor, now, !!end);
+  const myClock = clockLeft(game, game.userColor, now, !!end);
+
+  // The engine's eval bar (owner's ask), after the bot's own move in the engine's queue.
+  const evalAt = useLiveEval(
+    game.evalBar ? fen : undefined,
+    EVAL_BAR_NODES,
+    undefined,
+    'background',
+  );
 
   // A finished game goes to the library once, unless turned off in the settings (A5).
   const saveOn = profile ? (profile.settings.saveBotGames ?? true) : undefined;
@@ -197,7 +271,6 @@ function GameScreen({
   // Piece safety on the user's turn only: the habit is to check before your own move.
   const position = game.safety && !end && !botTurn ? positionOf(fen) : null;
   const arrows = position ? safetyArrows(position, game.userColor) : undefined;
-  const userMoves = nodes.some((_, i) => i > 0 && turnOf(nodes[i - 1]!.fen) === game.userColor);
 
   return (
     <section className={styles.page}>
@@ -206,8 +279,10 @@ function GameScreen({
           🤖 {t('play.bot', { level: levelName(game.level) })}{' '}
           <ChessToken>{`(${eloOf(game.level)})`}</ChessToken>
         </span>
+        {botClock !== undefined && <Clock ms={botClock} running={botTurn && !botWaits} />}
       </div>
       <div className={styles.boardBox} dir="ltr">
+        {game.evalBar && <EvalBar winPct={evalAt(fen)?.winPct} orientation={game.userColor} />}
         <Board
           fen={fen}
           orientation={game.userColor}
@@ -223,39 +298,38 @@ function GameScreen({
           }}
         />
       </div>
-      <p className={styles.status} role="status" data-end={end ? endKind(end, game) : undefined}>
-        {end
-          ? endText(end, game)
-          : engineError
-            ? t('play.engineError')
-            : botWaits
-              ? null
-              : botTurn
-                ? t('play.thinking')
-                : null}
-        {botWaits && (
-          <button
-            type="button"
-            className={styles.toGame}
-            onClick={() => onChange({ ...game, paused: undefined })}
-          >
-            {t('play.resume')}
-          </button>
-        )}
-        {end && game.savedGameId && (
-          <>
-            {' · '}
-            <Link to={`/game/${game.savedGameId}`} className={styles.toGame}>
-              {t('play.toAnalysis')}
-            </Link>
-          </>
-        )}
-      </p>
+      <div className={styles.statusRow}>
+        <p className={styles.status} role="status" data-end={end ? endKind(end, game) : undefined}>
+          {end
+            ? endText(end, game)
+            : engineError
+              ? t('play.engineError')
+              : botWaits
+                ? null
+                : botTurn
+                  ? t('play.thinking')
+                  : null}
+          {botWaits && (
+            <button type="button" className={styles.toGame} onClick={() => onChange(resume(game))}>
+              {t('play.resume')}
+            </button>
+          )}
+          {end && game.savedGameId && (
+            <>
+              {' · '}
+              <Link to={`/game/${game.savedGameId}`} className={styles.toGame}>
+                {t('play.toAnalysis')}
+              </Link>
+            </>
+          )}
+        </p>
+        {myClock !== undefined && <Clock ms={myClock} running={!end && !botTurn} />}
+      </div>
       <div className={controls.row}>
         <button
           type="button"
           className={controls.secondary}
-          disabled={!userMoves}
+          disabled={game.moves.length === 0}
           onClick={() => onChange(takeback(game))}
         >
           {t('play.back')}
@@ -280,6 +354,19 @@ function GameScreen({
         {t('play.new')}
       </button>
     </section>
+  );
+}
+
+/** A clock, bold while it runs. */
+function Clock({ ms, running }: { ms: number; running: boolean }) {
+  return (
+    <span
+      className={styles.clock}
+      data-running={running || undefined}
+      data-low={ms < 30_000 || undefined}
+    >
+      <ChessToken>{clockText(ms)}</ChessToken>
+    </span>
   );
 }
 

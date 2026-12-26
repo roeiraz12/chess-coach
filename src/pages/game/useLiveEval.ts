@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react';
 import type { PositionEval } from '../../model/types';
 import { terminalEval } from '../../services/analysis/analyseGame';
 import { winPct } from '../../services/engine/uci';
-import { engineService, isAbort, type EngineService } from '../../services/engine/engineService';
+import {
+  engineService,
+  isAbort,
+  type EngineService,
+  type Priority,
+} from '../../services/engine/engineService';
 
 const key = (fen: string, nodes: number) => `${nodes} ${fen}`;
 
@@ -16,6 +21,8 @@ export function useLiveEval(
   fen: string | undefined,
   nodes: number,
   engine?: Pick<EngineService, 'analyse'>,
+  /** 'background' for the bot's eval bar: the bot's own move goes first. */
+  priority: Priority = 'foreground',
 ): (fen: string) => PositionEval | undefined {
   const [cache, setCache] = useState<Record<string, PositionEval>>({});
 
@@ -24,7 +31,7 @@ export function useLiveEval(
     const service = engine ?? (typeof Worker === 'undefined' ? undefined : engineService());
     if (!service) return;
     const abort = new AbortController();
-    service.analyse(fen, { nodes, priority: 'foreground', signal: abort.signal }).then(
+    service.analyse(fen, { nodes, priority, signal: abort.signal }).then(
       (r) => {
         const top = r.lines[0];
         if (!top) return;
@@ -43,7 +50,7 @@ export function useLiveEval(
       },
     );
     return () => abort.abort(); // the user moved on: this position is not needed now
-  }, [fen, nodes, engine, cache]);
+  }, [fen, nodes, engine, cache, priority]);
 
   return (f: string) => terminalEval(f) ?? cache[key(f, nodes)];
 }

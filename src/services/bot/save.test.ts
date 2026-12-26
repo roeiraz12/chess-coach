@@ -22,6 +22,21 @@ describe('saving a game against the bot', () => {
     expect(pgn).toMatch(/1\. f3 e5 2\. g4 Qh4# 0-1/);
   });
 
+  it("on the clock: the time control and each move's clock, read back by the parser", () => {
+    const timed = {
+      ...game,
+      clock: { initialMs: 300_000, left: [299_000, 298_500, 290_000, 61_234], since: 0 },
+    };
+    const pgn = botPgn(timed, nodes, end, 'me');
+    expect(pgn).toMatch(/\[TimeControl "300"\]/);
+    expect(pgn).toMatch(/1\. f3 \{ \[%clk 0:04:59\.0\] \}/);
+    const [parsed] = parseGames(pgn);
+    expect(parsed?.ok && parsed.tree.nodes[parsed.tree.nodes.root!.children[0]!]?.clockMs).toBe(
+      299_000,
+    );
+    expect(pgn).toMatch(/Qh4# \{ \[%clk 0:01:01\.2\] \}/);
+  });
+
   it('goes into the library as the user\'s game, tagged "bot", once', async () => {
     const database = new ChessCoachDb('bot-save-test');
     const id = await saveToLibrary(game, nodes, end, 'me', database);

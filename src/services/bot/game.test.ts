@@ -1,4 +1,15 @@
-import { endOf, newGame, nodesOf, takeback, withMove, type BotGame } from './game';
+import {
+  clockLeft,
+  endOf,
+  newGame,
+  nodesOf,
+  resume,
+  takeback,
+  timeEnd,
+  withFlag,
+  withMove,
+  type BotGame,
+} from './game';
 
 const game = (moves: string[], userColor: 'white' | 'black' = 'white'): BotGame => ({
   ...newGame({ level: 3, color: userColor, safety: true }, new Date('2026-12-24T10:00:00Z')),
@@ -35,5 +46,31 @@ describe('a game against the bot', () => {
     expect(
       newGame({ level: 1, color: 'random', safety: false }, new Date(), () => 0.9).userColor,
     ).toBe('black');
+  });
+
+  it('on the clock: the side to move loses time, a move keeps what is left', () => {
+    let g = newGame({ level: 3, color: 'white', safety: true, minutes: 5 }, new Date(0));
+    expect(g.clock).toEqual({ initialMs: 300_000, left: [], since: 0 });
+    expect(clockLeft(g, 'white', 10_000)).toBe(290_000);
+    expect(clockLeft(g, 'black', 10_000)).toBe(300_000);
+    g = withMove(g, 'e2e4', 10_000)!;
+    g = withMove(g, 'e7e5', 12_000)!;
+    expect(g.clock?.left).toEqual([290_000, 298_000]);
+    expect(clockLeft(g, 'white', 15_000)).toBe(287_000);
+    // Back: the bot's move is undone; the bot waits and its clock stands.
+    g = takeback(g, 20_000);
+    expect(g.clock?.left).toEqual([290_000]);
+    expect(clockLeft(g, 'black', 50_000)).toBe(300_000);
+    g = resume(g, 50_000);
+    expect(clockLeft(g, 'black', 51_000)).toBe(299_000);
+  });
+
+  it('a side out of time loses', () => {
+    const g = newGame({ level: 3, color: 'white', safety: true, minutes: 5 }, new Date(0));
+    expect(withFlag(g, 299_999)).toBeUndefined();
+    const flagged = withFlag(g, 300_000)!;
+    expect(timeEnd(flagged)).toEqual({ result: '0-1', reason: 'time', winner: 'black' });
+    expect(clockLeft(flagged, 'white', 400_000)).toBe(0);
+    expect(timeEnd(newGame({ level: 3, color: 'white', safety: true }))).toBeUndefined();
   });
 });

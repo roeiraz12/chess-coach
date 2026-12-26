@@ -68,7 +68,29 @@
 }
 
 .bot {
+  flex: 1;
   font-weight: 600;
+}
+
+.clock {
+  padding: 2px var(--space-2);
+  border-radius: 6px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock[data-running] {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: 700;
+}
+
+.clock[data-running][data-low] {
+  background: #c4302b;
+  border-color: #c4302b;
 }
 
 /*
@@ -77,11 +99,28 @@
  */
 .boardBox {
   flex: none;
+  display: flex;
+  gap: 2px;
   inline-size: min(100% + 2 * var(--space-4), var(--page-height) - 220px);
   align-self: center;
 }
 
+/* The board, with the eval bar beside it when it is on. */
+.boardBox > :last-child {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+/* The status in the middle; the user's clock at the end when the game is on the clock. */
+.statusRow {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .status {
+  flex: 1;
   margin: 0;
   min-block-size: 1.5em;
   font-weight: 700;

@@ -27,7 +27,6 @@
   "play.hidden": "מוסתר",
   "play.start": "התחל",
   "play.bot": "בוט · {level}",
-  "play.thinking": "הבוט חושב…",
   "play.engineError": "המנוע לא ענה",
   "play.won": "ניצחת!",
   "play.lost": "הבוט ניצח",

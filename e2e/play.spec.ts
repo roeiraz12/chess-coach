@@ -55,8 +55,13 @@ test('settings do not end the game, a move gets an answer, and resigning ends it
   await expect.poll(movesPlayed, { timeout: 30_000 }).toBe(2);
 
   await page.getByRole('button', { name: 'הגדרות' }).click();
+  // The button is at the bottom of a long page: the game must still open at its top.
   await page.getByRole('button', { name: 'חזרה למשחק' }).click();
   expect(await movesPlayed()).toBe(2);
+  expect(await page.locator('cg-board').boundingBox()).toEqual(board);
+  // The queue bar comes and goes during a game: the board keeps its size.
+  await page.evaluate(() => document.documentElement.style.setProperty('--queue-height', '49px'));
+  expect(await page.locator('cg-board').boundingBox()).toEqual(board);
 
   await page.getByRole('button', { name: 'כניעה' }).click();
   await expect(page.getByText('להיכנע?')).toBeVisible();

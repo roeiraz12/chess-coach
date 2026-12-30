@@ -17,6 +17,7 @@ import {
   clockLeft,
   comeBack,
   gameEnd,
+  isOpenGame,
   loadBotGame,
   loadSetup,
   newGame,
@@ -78,17 +79,23 @@ export function PlayPage() {
     saveSetup(s);
     setSetup(s);
     setGame(newGame(s));
-    setSetupOpen(false);
+    showSetup(false);
   }
 
   function backToGame() {
     const now = Date.now();
     update((g) => comeBack(g, now));
-    setSetupOpen(false);
+    showSetup(false);
+  }
+
+  /** Each screen opens at its top, not where the other one was scrolled to. */
+  function showSetup(open: boolean) {
+    setSetupOpen(open);
+    window.scrollTo(0, 0);
   }
 
   if (!game || setupOpen)
-    return <SetupScreen setup={setup} onStart={start} onBack={game ? backToGame : undefined} />;
+    return <SetupScreen setup={setup} onStart={start} game={game} onBack={backToGame} />;
   return (
     <GameScreen
       key={game.id}
@@ -103,7 +110,7 @@ export function PlayPage() {
           minutes: game.clock ? game.clock.initialMs / 60_000 : null,
         })
       }
-      onSetup={() => setSetupOpen(true)}
+      onSetup={() => showSetup(true)}
     />
   );
 }
@@ -111,14 +118,17 @@ export function PlayPage() {
 function SetupScreen({
   setup,
   onStart,
+  game,
   onBack,
 }: {
   setup: BotSetup;
   onStart: (s: BotSetup) => void;
-  /** Back to the game that is still there, if there is one. */
-  onBack?: () => void;
+  /** The game that is still there: "back to the game", and "start" asks before replacing it. */
+  game: BotGame | null;
+  onBack: () => void;
 }) {
   const [s, set] = useState(setup);
+  const [asking, setAsking] = useState(false);
   return (
     <section className={styles.page}>
       <h1 className={pageStyles.title}>{t('play.title')}</h1>
@@ -203,23 +213,65 @@ function SetupScreen({
           ))}
         </div>
       </fieldset>
-      <button
-        type="button"
-        className={`${controls.primary} ${styles.start}`}
-        onClick={() => onStart(s)}
-      >
-        {t('play.start')}
-      </button>
-      {onBack && (
-        <button
-          type="button"
-          className={`${controls.secondary} ${styles.newGame}`}
-          onClick={onBack}
-        >
-          {t('play.toGame')}
-        </button>
+      {asking ? (
+        <Confirm
+          question={t('play.newConfirm')}
+          yes={t('play.newYes')}
+          onYes={() => onStart(s)}
+          onCancel={() => setAsking(false)}
+        />
+      ) : (
+        <>
+          <button
+            type="button"
+            className={`${controls.primary} ${styles.start}`}
+            onClick={() =>
+              game && game.moves.length > 0 && isOpenGame(game) ? setAsking(true) : onStart(s)
+            }
+          >
+            {t('play.start')}
+          </button>
+          {game && (
+            <button
+              type="button"
+              className={`${controls.secondary} ${styles.newGame}`}
+              onClick={onBack}
+            >
+              {t('play.toGame')}
+            </button>
+          )}
+        </>
       )}
     </section>
+  );
+}
+
+/** A yes / cancel question in the place of the buttons that led to it. */
+function Confirm({
+  question,
+  yes,
+  onYes,
+  onCancel,
+}: {
+  question: string;
+  yes: string;
+  onYes: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className={styles.confirm} role="alertdialog" aria-labelledby="play-ask">
+      <p id="play-ask" className={styles.question}>
+        {question}
+      </p>
+      <div className={controls.row}>
+        <button type="button" className={controls.primary} onClick={onYes}>
+          {yes}
+        </button>
+        <button type="button" className={controls.secondary} onClick={onCancel}>
+          {t('play.cancel')}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -404,7 +456,7 @@ function GameScreen({
           <Captured fen={fen} color={game.userColor} />
         </span>
         <p className={styles.status} role="status" data-end={end ? endKind(end, game) : undefined}>
-          {end ? endText(end, game) : botThinks ? t('play.thinking') : null}
+          {end && endText(end, game)}
           {botWaits && (
             <>
               {engineError && <>{t('play.engineError')} </>}
@@ -427,19 +479,12 @@ function GameScreen({
         )}
       </div>
       {asking && !over ? (
-        <div className={styles.confirm} role="alertdialog" aria-labelledby="play-ask">
-          <p id="play-ask" className={styles.question}>
-            {t(asking === 'new' ? 'play.newConfirm' : 'play.resignConfirm')}
-          </p>
-          <div className={controls.row}>
-            <button type="button" className={controls.primary} onClick={confirmed}>
-              {t(asking === 'new' ? 'play.newYes' : 'play.resignYes')}
-            </button>
-            <button type="button" className={controls.secondary} onClick={() => setAsking(null)}>
-              {t('play.cancel')}
-            </button>
-          </div>
-        </div>
+        <Confirm
+          question={t(asking === 'new' ? 'play.newConfirm' : 'play.resignConfirm')}
+          yes={t(asking === 'new' ? 'play.newYes' : 'play.resignYes')}
+          onYes={confirmed}
+          onCancel={() => setAsking(null)}
+        />
       ) : (
         <>
           <div className={styles.buttons}>

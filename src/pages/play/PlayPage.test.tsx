@@ -111,7 +111,7 @@ describe('playing the bot', () => {
   it('the bot answers, "back" undoes one move and the bot waits, a reload continues', async () => {
     saveBotGame({ ...newGame({ level: 3, color: 'white', safety: true }), moves: ['e2e4'] });
     const page = renderPage();
-    expect(screen.getByRole('status')).toHaveTextContent('הבוט חושב');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
     await waitFor(() => expect(loadBotGame()?.moves).toEqual(['e2e4', 'e7e5']));
     expect(analyse).toHaveBeenCalledWith(
       expect.stringContaining(' b '),
@@ -119,11 +119,11 @@ describe('playing the bot', () => {
     );
     page.unmount();
     const again = renderPage(); // "reload"
-    expect(screen.getByRole('status')).not.toHaveTextContent('הבוט חושב');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
     // One move back: the bot's. Its turn again, but it waits.
     await userEvent.click(screen.getByRole('button', { name: /חזרה/ }));
     expect(loadBotGame()).toMatchObject({ moves: ['e2e4'], paused: true });
-    expect(screen.getByRole('status')).not.toHaveTextContent('הבוט חושב');
+    expect(screen.getByRole('status')).toHaveTextContent('תור הבוט');
     // Back once more: the user's move.
     await userEvent.click(screen.getByRole('button', { name: /חזרה/ }));
     expect(loadBotGame()?.moves).toEqual([]);
@@ -168,8 +168,19 @@ describe('playing the bot', () => {
     expect(screen.getByText(/בוט · רמה 3/)).toBeInTheDocument();
     await userEvent.click(button('הגדרות'));
     await userEvent.click(button(/רמה 8/));
+    // "Start" asks first too, like "new game".
     await userEvent.click(button('התחל'));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('להתחיל משחק חדש?');
+    await userEvent.click(button('ביטול'));
+    expect(loadBotGame()?.moves).toEqual(['e2e4', 'e7e5']);
+    await userEvent.click(button('התחל'));
+    await userEvent.click(button('משחק חדש'));
     expect(loadBotGame()).toMatchObject({ level: 8, moves: [] });
+    // Nothing was played: nothing to lose, so no question.
+    await userEvent.click(button('הגדרות'));
+    await userEvent.click(button(/רמה 3/));
+    await userEvent.click(button('התחל'));
+    expect(loadBotGame()).toMatchObject({ level: 3, moves: [] });
   });
 
   it('"new game" asks first, only when there is a game to lose', async () => {
@@ -265,7 +276,7 @@ describe('the clock', () => {
   it("closed in the bot's turn: no win on time, the bot plays on", async () => {
     saved(['e2e4'], { clock: clock([290_000], Date.now() - HOUR) });
     renderPage();
-    expect(screen.getByRole('status')).toHaveTextContent('הבוט חושב');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
     await waitFor(() => expect(loadBotGame()?.moves).toEqual(['e2e4', 'e7e5']));
     expect(loadBotGame()?.clock?.left[1]).toBeGreaterThan(290_000);
   });
@@ -290,7 +301,7 @@ describe('the clock', () => {
     await new Promise((r) => setTimeout(r, 700)); // more than the bot's pause before a move
     expect(analyse).not.toHaveBeenCalled();
     setHidden(false);
-    expect(screen.getByRole('status')).toHaveTextContent('הבוט חושב');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
     await waitFor(() => expect(loadBotGame()?.moves).toEqual(['e2e4', 'e7e5']));
     expect(loadBotGame()?.clock?.flag).toBeUndefined();
   });

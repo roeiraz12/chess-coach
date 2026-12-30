@@ -1,8 +1,13 @@
 /* Playing the bot (A5): everything on one screen, board edge to edge, the buttons under it. */
 .page {
+  /*
+   * For the board's size. svh, not dvh: the browser hides and shows its address bar while the
+   * page scrolls, and the board must not change size with it. The queue bar is left out for the
+   * same reason: it comes and goes during a game.
+   */
   --page-height: calc(
-    100dvh - var(--nav-height) - var(--queue-height) - 2 * var(--space-4) -
-      env(safe-area-inset-top) - env(safe-area-inset-bottom)
+    100svh - var(--nav-height) - 2 * var(--space-4) - env(safe-area-inset-top) -
+      env(safe-area-inset-bottom)
   );
   display: flex;
   flex-direction: column;

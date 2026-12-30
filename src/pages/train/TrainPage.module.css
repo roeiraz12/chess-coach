@@ -47,10 +47,11 @@
   font-weight: 700;
 }
 
-/* As wide as the screen; on a short screen it leaves room for the card (about 260px). */
+/* As wide as the screen; on a short screen it leaves room for the card (about 260px).
+   100svh - 100dvh: the size does not change when the browser's address bar hides (GamePage). */
 .boardBox {
   flex: none;
-  inline-size: min(100% + 2 * var(--space-4), var(--page-height) - 260px);
+  inline-size: min(100% + 2 * var(--space-4), var(--page-height) + 100svh - 100dvh - 260px);
   align-self: center;
 }
 

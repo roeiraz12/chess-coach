@@ -24,8 +24,10 @@
    * On a short screen it gives way, so that the first screen still shows the buttons and about
    * two rows of moves: the other rows need about 194px (players 2 × 28, level row 48,
    * buttons 56, gaps 34).
+   * 100svh - 100dvh: as if the browser's address bar is always shown, so the board does not
+   * change size when it hides and comes back while scrolling.
    */
-  inline-size: min(100% + 2 * var(--space-4), var(--page-height) - 250px + 24px);
+  inline-size: min(100% + 2 * var(--space-4), var(--page-height) + 100svh - 100dvh - 250px + 24px);
   align-self: center;
   display: flex;
   gap: 2px;

@@ -60,16 +60,29 @@
   margin-block-start: var(--space-2);
 }
 
+/*
+ * One line of a fixed height, so the board under it never moves. When the taken pieces and the
+ * clock need the room, the rating after the bot's name goes to a second line, which is not shown.
+ */
 .header {
   flex: none;
   display: flex;
   align-items: center;
-  min-block-size: 28px;
+  gap: var(--space-1);
+  block-size: 32px;
 }
 
-.bot {
+.header > * {
+  flex: none;
+}
+
+.header > .bot {
   flex: 1;
+  min-inline-size: 0;
+  block-size: 1.5em;
+  overflow: hidden;
   font-weight: 600;
+  font-size: 1rem;
 }
 
 .clock {
@@ -94,14 +107,14 @@
 }
 
 /*
- * As wide as the screen; on a short screen it leaves room for the rows: header 28, status 48
- * (the link to the analysis at the end), buttons 56, new game 48, gaps 5 × 8 = 220px.
+ * As wide as the screen; on a short screen it leaves room for the rows: header 32, status 48
+ * (the link to the analysis at the end), buttons 56, new game 48, gaps 4 × 8 = 216px.
  */
 .boardBox {
   flex: none;
   display: flex;
   gap: 2px;
-  inline-size: min(100% + 2 * var(--space-4), var(--page-height) - 220px);
+  inline-size: min(100% + 2 * var(--space-4), var(--page-height) - 216px);
   align-self: center;
 }
 
@@ -124,6 +137,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  /* Always room for a button in the line, so the row of buttons under it does not jump. */
+  min-block-size: var(--touch-target);
 }
 
 .status {
@@ -154,10 +169,46 @@
   min-block-size: var(--touch-target);
 }
 
+/* Four buttons in one row, also on a 360px screen: the icon over the word. */
+.buttons {
+  flex: none;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.rowButton {
+  flex-direction: column;
+  min-inline-size: 0;
+  block-size: 56px;
+  padding: 0;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+
+.rowButton:disabled {
+  opacity: 0.45;
+}
+
 /* "Safety" on: filled, so it is clear the arrows are on. */
-.toggle[aria-pressed='true'] {
+.rowButton[aria-pressed='true'] {
   background: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
   border-color: var(--color-primary);
+}
+
+/* The question takes exactly the place of the buttons (56 and 48), so nothing moves. */
+.confirm {
+  flex: none;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.question {
+  margin: 0;
+  min-block-size: 56px;
+  display: grid;
+  place-content: center;
+  font-weight: 600;
+  text-align: center;
 }
 
 .newGame {

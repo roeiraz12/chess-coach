@@ -1,9 +1,15 @@
 import {
   clockLeft,
+  comeBack,
   endOf,
+  gameEnd,
+  isOpenGame,
+  loadBotGame,
   newGame,
   nodesOf,
+  resign,
   resume,
+  saveBotGame,
   takeback,
   timeEnd,
   withFlag,
@@ -72,5 +78,88 @@ describe('a game against the bot', () => {
     expect(timeEnd(flagged)).toEqual({ result: '0-1', reason: 'time', winner: 'black' });
     expect(clockLeft(flagged, 'white', 400_000)).toBe(0);
     expect(timeEnd(newGame({ level: 3, color: 'white', safety: true }))).toBeUndefined();
+  });
+});
+
+describe('the end of a game against the bot', () => {
+  const timed = (moves: string[], left: number[], since: number): BotGame => ({
+    ...game(moves),
+    clock: { initialMs: 300_000, left, since },
+  });
+
+  it('giving up loses, for either color, and nothing can be played after it', () => {
+    expect(gameEnd(resign(game(['e2e4'])))).toEqual({
+      result: '0-1',
+      reason: 'resign',
+      winner: 'black',
+    });
+    expect(gameEnd(resign(game(['e2e4'], 'black')))?.result).toBe('1-0');
+    expect(withMove(resign(game(['e2e4'])), 'e7e5')).toBeNull();
+  });
+
+  it('"back" opens the game again: no flag, no saved copy, time to play', () => {
+    const flagged = withFlag(timed(['e2e4', 'e7e5'], [290_000, 280_000], 0), 300_000)!;
+    const back = takeback({ ...flagged, savedGameId: 'old' }, 400_000);
+    expect(back).toMatchObject({ moves: ['e2e4'], paused: true, clock: { left: [290_000] } });
+    expect(back.savedGameId).toBeUndefined();
+    expect(gameEnd(back)).toBeUndefined();
+    // Out of time before the first move: the time comes back.
+    const start = takeback(withFlag(timed([], [], 0), 300_000)!, 400_000);
+    expect(clockLeft(start, 'white', 401_000)).toBe(299_000);
+  });
+
+  it('"back" after giving up takes back only that', () => {
+    const back = takeback({ ...resign(game(['e2e4', 'e7e5'])), savedGameId: 'old' });
+    expect(back.moves).toEqual(['e2e4', 'e7e5']);
+    expect(back.savedGameId).toBeUndefined();
+    expect(gameEnd(back)).toBeUndefined();
+  });
+
+  it('a move after the time ran out does not count', () => {
+    const late = withMove(timed(['e2e4', 'e7e5'], [1_000, 280_000], 0), 'g1f3', 2_000)!;
+    expect(late.moves).toEqual(['e2e4', 'e7e5']);
+    expect(gameEnd(late)?.reason).toBe('time');
+  });
+
+  it("coming back: the bot's clock starts its move again, the user's kept running", () => {
+    expect(clockLeft(comeBack(timed(['e2e4'], [290_000], 0), 900_000), 'black', 901_000)).toBe(
+      299_000,
+    );
+    const mine = timed(['e2e4', 'e7e5'], [290_000, 280_000], 0);
+    expect(comeBack(mine, 900_000)).toBe(mine);
+  });
+
+  it('knows whether a stored game can go on', () => {
+    expect(isOpenGame(game(['e2e4']))).toBe(true);
+    expect(isOpenGame(game(['f2f3', 'e7e5', 'g2g4', 'd8h4']))).toBe(false);
+    expect(isOpenGame(resign(game(['e2e4'])))).toBe(false);
+    // The user's time ran out while the page was closed; the bot's stood.
+    expect(isOpenGame(timed(['e2e4', 'e7e5'], [290_000, 280_000], 0))).toBe(false);
+    expect(isOpenGame(timed(['e2e4'], [290_000], 0))).toBe(true);
+  });
+});
+
+describe('the game on the device', () => {
+  const KEY = 'chess-coach:bot-game';
+  afterEach(() => localStorage.clear());
+
+  it('comes back as it was', () => {
+    const g = { ...newGame({ level: 9, color: 'black', safety: false, minutes: 5 }) };
+    saveBotGame(g);
+    expect(loadBotGame()).toEqual(g);
+  });
+
+  it.each([
+    ['not JSON', '{'],
+    ['no game', '{}'],
+    ['not an object', '7'],
+    ['no moves', JSON.stringify({ ...game([]), moves: undefined })],
+    ['a level that does not exist', JSON.stringify({ ...game([]), level: 12 })],
+    ['a broken position', JSON.stringify({ ...game([]), startFen: 'x' })],
+    ['a move that is not legal', JSON.stringify(game(['e2e4', 'e2e4']))],
+    ['a broken clock', JSON.stringify({ ...game([]), clock: { initialMs: 1 } })],
+  ])('is ignored when it is damaged: %s', (_name, raw) => {
+    localStorage.setItem(KEY, raw);
+    expect(loadBotGame()).toBeNull();
   });
 });

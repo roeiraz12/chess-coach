@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Board } from '../../components/Board/Board';
 import { ChessToken } from '../../components/ChessToken';
+import { Captured } from '../../components/Captured/Captured';
 import { kingMarksOf } from '../../components/Board/kingMarks';
 import { EvalBar } from '../../components/EvalBar/EvalBar';
 import { useLiveEval } from '../game/useLiveEval';
@@ -279,6 +280,7 @@ function GameScreen({
           🤖 {t('play.bot', { level: levelName(game.level) })}{' '}
           <ChessToken>{`(${eloOf(game.level)})`}</ChessToken>
         </span>
+        <Captured fen={fen} color={botColor} />
         {botClock !== undefined && <Clock ms={botClock} running={botTurn && !botWaits} />}
       </div>
       <div className={styles.boardBox} dir="ltr">
@@ -305,6 +307,9 @@ function GameScreen({
         />
       </div>
       <div className={styles.statusRow}>
+        <span className={styles.mine}>
+          <Captured fen={fen} color={game.userColor} />
+        </span>
         <p className={styles.status} role="status" data-end={end ? endKind(end, game) : undefined}>
           {end
             ? endText(end, game)

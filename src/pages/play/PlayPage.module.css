@@ -111,6 +111,13 @@
   min-inline-size: 0;
 }
 
+/* My taken pieces at the start of the status row, as wide as they need. */
+.mine {
+  flex: none;
+  max-inline-size: 45%;
+  display: flex;
+}
+
 /* The status in the middle; the user's clock at the end when the game is on the clock. */
 .statusRow {
   flex: none;

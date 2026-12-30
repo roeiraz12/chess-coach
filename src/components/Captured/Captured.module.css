@@ -1,0 +1,36 @@
+/* A small row of taken pieces beside a player's name. `.cg-wrap` gives chessground's images. */
+span.captured {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.group {
+  display: inline-flex;
+  align-items: center;
+}
+
+.group :global(piece) {
+  position: static;
+  display: block;
+  inline-size: 18px;
+  block-size: 18px;
+  pointer-events: none;
+}
+
+.count {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  margin-inline-start: -1px;
+}
+
+.lead {
+  margin-inline-start: 2px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}

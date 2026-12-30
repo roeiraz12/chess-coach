@@ -49,7 +49,11 @@ function Sentence({ line }: { line: Line }) {
 export function BetterCard(
   props: BetterMove &
     (
-      | { mode: 'offer' }
+      | {
+          mode: 'offer';
+          /** The user's own move played instead of the mistake, and how it went. */
+          tried?: { move: string; verdict: 'correct' | 'wrong' | 'checking' };
+        }
       | {
           mode: 'trying';
           hints: Line[];
@@ -88,8 +92,25 @@ export function BetterCard(
   if (props.mode === 'offer') {
     return (
       <section className={styles.card} aria-label={t('better.title')}>
-        {playedLine}
-        <p className={styles.tryHere}>{t('better.tryHere')}</p>
+        {/* A good try replaces the mistake's line (owner's ask); a bad one leaves it. */}
+        {props.tried?.verdict === 'correct' ? (
+          <p className={`${styles.line} ${styles.result}`} data-result="solved" role="status">
+            {t('better.result.solved')} <ChessToken>{props.tried.move}</ChessToken>
+          </p>
+        ) : (
+          playedLine
+        )}
+        {props.tried?.verdict === 'wrong' || props.tried?.verdict === 'checking' ? (
+          <p
+            className={`${styles.line} ${styles.message}`}
+            data-kind={props.tried.verdict}
+            role="status"
+          >
+            {t(props.tried.verdict === 'wrong' ? 'better.tryAgain' : 'better.message.checking')}
+          </p>
+        ) : (
+          props.tried === undefined && <p className={styles.tryHere}>{t('better.tryHere')}</p>
+        )}
       </section>
     );
   }

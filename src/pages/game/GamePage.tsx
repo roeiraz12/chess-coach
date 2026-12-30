@@ -5,8 +5,9 @@ import { db } from '../../db/db';
 import { useProfile } from '../../hooks/useProfile';
 import { Board } from '../../components/Board/Board';
 import { ChessToken } from '../../components/ChessToken';
+import { Captured } from '../../components/Captured/Captured';
 import { MoveList } from '../../components/MoveList/MoveList';
-import { badgeOf } from '../../components/GradeBadge/badges';
+import { badgeOf, type BadgeKind } from '../../components/GradeBadge/badges';
 import { Summary } from '../../components/Summary/Summary';
 import { SummaryTab } from '../../components/SummaryTab/SummaryTab';
 import { BetterCard } from '../../components/BetterCard/BetterCard';
@@ -28,7 +29,7 @@ import {
 import { destsOf, isCheck, turnOf } from '../../services/game/position';
 import { rememberLastGame } from '../../services/game/lastGame';
 import { outcomeOf } from '../../services/library/library';
-import { clockText } from '../../services/pgn/notation';
+import { clockText, moveLabel } from '../../services/pgn/notation';
 import { parseGames } from '../../services/pgn/parse';
 import { mainline, type GameTree, type TreeNode } from '../../services/pgn/tree';
 import { t, type StringKey } from '../../i18n/t';
@@ -80,6 +81,9 @@ function GameView({ game }: { game: Game }) {
   if (!tree) return <Missing text="game.cannotRead" />;
   return <GameBoard game={game} tree={tree} />;
 }
+
+/** A try counts as solved when it is not an inaccuracy or worse. */
+const GOOD_TRY = new Set<BadgeKind>(['book', 'best', 'only-move', 'excellent', 'good']);
 
 const moverOf = (n: TreeNode): Color => (n.moveNumber.endsWith('...') ? 'black' : 'white');
 
@@ -188,6 +192,24 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
       : freeFrom !== undefined
         ? mistakeAt(freeFrom + 1)
         : undefined;
+  // The user's own try instead of the mistake: graded live, with the exercise's frame (owner's
+  // ask: green for a good move, red for a bad one), and the card says how it went.
+  const tryNode = offered && freeFrom !== undefined ? nav.free!.nodes[0] : undefined;
+  const tryBadge = tryNode ? liveGrade(tryNode) : undefined;
+  const tried = tryNode && {
+    move: (() => {
+      const after = evalOf(tryNode);
+      const san = moveLabel(tryNode, notation);
+      return after ? `${san} (${evalText(after.eval)})` : san;
+    })(),
+    verdict: !tryBadge
+      ? ('checking' as const)
+      : GOOD_TRY.has(tryBadge)
+        ? ('correct' as const)
+        : ('wrong' as const),
+  };
+  const frame =
+    tried && nav.cursor === tryNode!.id && tried.verdict !== 'checking' ? tried.verdict : undefined;
   // The better move stays hidden while the user looks for one (lesson 4; lesson 12).
   const hideBest = offered !== undefined && !nav.free;
   // The next move's grade on its arrow too (owner's ask), not only after it is played.
@@ -201,7 +223,7 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   const top: Color = orientation === 'white' ? 'black' : 'white';
   return (
     <section className={styles.page}>
-      <PlayerRow game={game} color={top} clock={clockAt(path, top)} />
+      <PlayerRow game={game} color={top} clock={clockAt(path, top)} fen={fen} />
       <div className={styles.boardBox} dir="ltr">
         <EvalBar winPct={here?.winPct} ev={here?.eval} orientation={orientation} />
         <Board
@@ -216,11 +238,18 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           bestMove={hideBest ? undefined : bestMove}
           badge={badgeFor(nav.cursor)}
           nextBadge={nextBadge}
+          frame={frame}
           kings={kings}
           onMove={(from, to) => dispatch({ type: 'move', from, to })}
         />
       </div>
-      <PlayerRow game={game} color={orientation} clock={clockAt(path, orientation)} withResult />
+      <PlayerRow
+        game={game}
+        color={orientation}
+        clock={clockAt(path, orientation)}
+        fen={fen}
+        withResult
+      />
       <LevelRow
         level={level}
         onLevel={setLevel}
@@ -240,7 +269,7 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
         }}
       />
       {/* Under the buttons: the user's mistake, and the way back from a variation. */}
-      {offered && <BetterCard {...offered} mode="offer" />}
+      {offered && <BetterCard {...offered} mode="offer" tried={tried} />}
       {nav.free && (
         <button
           type="button"
@@ -331,10 +360,13 @@ function PlayerRow({
   color,
   clock,
   withResult,
+  fen,
 }: {
   game: Game;
   color: Color;
   clock?: number;
+  /** The position on the board: the pieces this player took so far. */
+  fen: string;
   withResult?: boolean;
 }) {
   const name = color === 'white' ? game.white : game.black;
@@ -345,6 +377,7 @@ function PlayerRow({
       <span className={`${styles.dot} ${styles[color]}`} aria-hidden="true" />
       <bdi className={styles.name}>{name || '?'}</bdi>
       {elo !== undefined && <span className={styles.elo}>({elo})</span>}
+      <Captured fen={fen} color={color} />
       <span className={styles.spacer} />
       {withResult &&
         (outcome ? (

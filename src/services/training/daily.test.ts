@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { ChessCoachDb } from '../../db/db';
-import type { Game, GameAnalysis } from '../../model/types';
+import type { Game, GameAnalysis, TrainingItem } from '../../model/types';
 import { parseGames } from '../pgn/parse';
 import { mainline } from '../pgn/tree';
 import {
@@ -117,7 +117,7 @@ describe('the daily review', () => {
     const line = mainline(g!.ok ? g!.tree : (null as never));
     // Practised yesterday and missed: due today.
     await saveTraining(
-      { game: { id: 'g0' }, mistakePly: 6, line, result: 'revealed', hints: 0, tries: 1 },
+      { game: { id: 'g1' }, mistakePly: 6, line, result: 'revealed', hints: 0, tries: 1 },
       database,
       new Date('2026-12-21T10:00:00'),
     );
@@ -126,11 +126,65 @@ describe('the daily review', () => {
     expect(q.fresh).toHaveLength(0); // the same mistake is that item, not a new one
     // A limit of 1, already used today on the game screen: nothing left.
     await saveTraining(
-      { game: { id: 'g0' }, mistakePly: 6, line, result: 'solved', hints: 0, tries: 1 },
+      { game: { id: 'g1' }, mistakePly: 6, line, result: 'solved', hints: 0, tries: 1 },
       database,
       now,
     );
     expect(await todaysQueue(1, database, now)).toMatchObject({ left: 0, due: [], fresh: [] });
+  });
+
+  it('an exercise whose game is not on this device takes no place in the day', async () => {
+    const database = freshDb();
+    await seed(database);
+    const item = (id: string, extra: Partial<TrainingItem>) =>
+      ({
+        id,
+        sourceGameId: 'left-on-the-computer',
+        sourcePly: 6,
+        srs: { due: '2026-12-20T00:00:00.000Z' },
+        history: [],
+        deletedAt: null,
+        ...extra,
+      }) as unknown as TrainingItem;
+    await database.trainingItems.bulkAdd([
+      item('due', {}),
+      item('skipped-today', {
+        history: [{ at: now.toISOString(), result: 'skipped', hintsUsed: 0 }],
+      }),
+    ]);
+    const q = await todaysQueue(1, database, now);
+    expect(q).toMatchObject({ due: [], done: 0, left: 1, items: 0 });
+    expect(q.fresh.map((m) => m.game.id)).toEqual(['g1']);
+  });
+
+  it('reads no more games than it needs for the day', async () => {
+    const database = freshDb();
+    // Six games with one mistake each, all different; g6 was opened last.
+    const starts = ['a3', 'b3', 'c3', 'd3', 'e3', 'h3'];
+    for (const [i, first] of starts.entries()) {
+      const id = `g${i + 1}`;
+      await database.games.put(
+        gameOf(id, {
+          pgnOriginal: `1. ${first} e5 *`,
+          openedAt: `2026-12-2${i}T08:00:00.000Z`,
+        }),
+      );
+      await database.analyses.put({
+        ...analysisOf(id),
+        moves: [
+          { ply: 1, playedUci: 'x', bestUci: 'x', classification: 'good' },
+          { ply: 2, playedUci: 'e7e5', bestUci: 'g8f6', classification: 'mistake' },
+        ] as unknown as GameAnalysis['moves'],
+      });
+    }
+    const read: string[] = [];
+    database.analyses.hook('reading', (a) => {
+      read.push(a.gameId);
+      return a;
+    });
+    const { fresh } = await todaysQueue(2, database, now);
+    expect(fresh.map((m) => m.game.id)).toEqual(['g6', 'g5']);
+    expect(read).toEqual(['g6', 'g5']);
   });
 
   it('a skip is kept and moves the item to tomorrow', async () => {

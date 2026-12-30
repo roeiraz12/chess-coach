@@ -100,9 +100,9 @@ describe('transfer file', () => {
     await phone.analyses.bulkAdd([analysis('a', 'partial', 2), analysis('b', 'complete', 5)]);
     await phone.jobs.bulkAdd([
       {
-        id: 'a:fast',
+        id: 'a:balanced',
         gameId: 'a',
-        profile: 'fast',
+        profile: 'balanced',
         status: 'queued',
         priority: 1,
         kind: 'full',
@@ -110,9 +110,9 @@ describe('transfer file', () => {
         attempts: 0,
       },
       {
-        id: 'b:fast',
-        gameId: 'b',
-        profile: 'fast',
+        id: 'c:balanced',
+        gameId: 'c',
+        profile: 'balanced',
         status: 'running',
         priority: 1,
         kind: 'full',
@@ -134,8 +134,8 @@ describe('transfer file', () => {
     expect((await phone.analyses.get('a:balanced'))?.status).toBe('complete');
     expect((await phone.analyses.get('b:balanced'))?.positions).toHaveLength(5);
     // The game analysed on the computer needs no work here; a running job is left alone.
-    expect((await phone.jobs.get('a:fast'))?.status).toBe('done');
-    expect((await phone.jobs.get('b:fast'))?.status).toBe('running');
+    expect((await phone.jobs.get('a:balanced'))?.status).toBe('done');
+    expect((await phone.jobs.get('c:balanced'))?.status).toBe('running');
 
     // Loading the same file again changes nothing.
     expect(await loadTransfer(text, phone)).toEqual({
@@ -147,10 +147,110 @@ describe('transfer file', () => {
     });
   });
 
+  it('a job is done only at the level that has an analysis', async () => {
+    const pc = device();
+    await pc.games.add(game('a'));
+    await pc.analyses.add({ ...analysis('a', 'complete', 3), id: 'a:deep', profile: 'deep' });
+    const phone = device();
+    await phone.games.add(game('a'));
+    await phone.jobs.add({
+      id: 'a:balanced',
+      gameId: 'a',
+      profile: 'balanced',
+      status: 'queued',
+      priority: 1,
+      kind: 'full',
+      queuedAt: '',
+      attempts: 0,
+    });
+    await loadTransfer(JSON.stringify(await exportTransfer(pc)), phone);
+    expect((await phone.jobs.toArray()).map((j) => [j.id, j.status])).toEqual([['a:deep', 'done']]);
+  });
+
+  it('a known game gets the accuracy, opening and visit it is missing, and nothing else', async () => {
+    const found = {
+      accuracy: { white: 91, black: 80 },
+      eco: 'C20',
+      openingName: "King's Pawn Game",
+      bookExitPly: 3,
+      openedAt: '2026-12-20T10:00:00.000Z',
+    };
+    const pc = device();
+    await pc.games.bulkAdd([
+      game('a', { ...found, notes: 'from the computer' }),
+      game('own', found),
+      game('gone', found),
+    ]);
+    await pc.analyses.add(analysis('a', 'complete', 3));
+    const phone = device();
+    const own = { ...found, accuracy: { white: 50, black: 50 }, openedAt: 'here', eco: 'A00' };
+    await phone.games.bulkAdd([
+      game('a', { notes: 'mine', userColor: null }),
+      game('own', own),
+      game('gone', { deletedAt: '2026-12-15T00:00:00.000Z' }),
+    ]);
+    await loadTransfer(JSON.stringify(await exportTransfer(pc)), phone);
+    expect(await phone.games.get('a')).toEqual({
+      ...game('a', { notes: 'mine', userColor: null }),
+      ...found,
+    });
+    expect(await phone.games.get('own')).toEqual(game('own', own));
+    expect((await phone.games.get('gone'))?.deletedAt).not.toBeNull();
+    // Its key moments were found for another color: marked, to be derived again.
+    expect((await phone.analyses.get('a:balanced'))?.algorithmVersion).toBe(0);
+  });
+
+  it('the accuracy follows a better analysis from the file', async () => {
+    const pc = device();
+    await pc.games.add(game('a'));
+    const deeper = { ...analysis('a', 'complete', 3), id: 'a:deep', profile: 'deep' as const };
+    await pc.analyses.add({
+      ...deeper,
+      accuracyWhite: 70,
+      accuracyBlack: 60,
+      updatedAt: '2026-12-20T00:00:00.000Z',
+    });
+    const phone = device();
+    await phone.games.add(game('a', { accuracy: { white: 95, black: 95 } }));
+    await phone.analyses.add({
+      ...analysis('a', 'complete', 3),
+      accuracyWhite: 95,
+      accuracyBlack: 95,
+      updatedAt: '2026-12-10T00:00:00.000Z',
+    });
+    await loadTransfer(JSON.stringify(await exportTransfer(pc)), phone);
+    expect((await phone.games.get('a'))?.accuracy).toEqual({ white: 70, black: 60 });
+  });
+
+  it('exercises travel only with their game', async () => {
+    const item = (id: string, sourceGameId: string) =>
+      ({
+        id,
+        sourceGameId,
+        history: [],
+        updatedAt: '',
+        deletedAt: null,
+      }) as unknown as TrainingItem;
+    const deletedAt = '2026-12-15T00:00:00.000Z';
+    const pc = device();
+    await pc.games.bulkAdd([game('a'), game('gone', { deletedAt })]);
+    await pc.trainingItems.bulkAdd([item('i-a', 'a'), item('i-gone', 'gone')]);
+    const file = await exportTransfer(pc);
+    expect(file.trainingItems?.map((t) => t.id)).toEqual(['i-a']);
+
+    // A file from before this rule has the other item too, and here game "a" was deleted.
+    const phone = device();
+    await phone.games.add(game('a', { deletedAt }));
+    const old = { ...file, trainingItems: [item('i-a', 'a'), item('i-gone', 'gone')] };
+    expect((await loadTransfer(JSON.stringify(old), phone)).trainingItemsAdded).toBe(0);
+    expect(await phone.trainingItems.count()).toBe(0);
+  });
+
   it('carries training items: new ones added, the same one gets the results it misses', async () => {
     const item = (history: TrainingItem['history'], updatedAt: string): TrainingItem => ({
       id: 'item-1',
       sourceType: 'game-mistake',
+      sourceGameId: 'a',
       fen: '8/8/8/8/8/8/8/K6k w - - 0 1',
       positionKey: 'x',
       playedUci: 'a1a2',
@@ -165,6 +265,7 @@ describe('transfer file', () => {
       deletedAt: null,
     });
     const pc = device();
+    await pc.games.add(game('a'));
     await pc.trainingItems.bulkAdd([
       item(
         [

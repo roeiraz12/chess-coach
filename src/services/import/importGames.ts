@@ -9,6 +9,7 @@ import type {
   ImportFilters,
   ImportOutcome,
 } from '../../model/types';
+import { regradeGame } from '../analysis/regrade';
 import { normalizedGameKey, sha256Hex, uuidV5 } from '../pgn/hash';
 import { fieldsFromHeaders, type HeaderFields } from '../pgn/headers';
 import { parseGames, type ParsedGame, type ParseError } from '../pgn/parse';
@@ -16,7 +17,7 @@ import { mainline } from '../pgn/tree';
 import { SHORT_GAME_PLIES } from './config';
 
 /** Why a game was not imported, or was imported without statistics. */
-export type ImportReason = ParseError['kind'] | 'variant' | 'filtered';
+export type ImportReason = ParseError['kind'] | 'variant' | 'filtered' | 'deleted';
 
 /** One line of the summary: every game in the text gets exactly one. */
 export interface ImportItem {
@@ -110,10 +111,11 @@ function passesFilters(f: HeaderFields, filters: ImportFilters): boolean {
  *
  * Each game gets exactly one outcome, so the counts add up to the number of games:
  *  - error:     the PGN could not be read (illegal move, impossible position)
- *  - skipped:   a variant (when skipVariants) or outside the filters (unless importFilteredWithoutStats)
+ *  - skipped:   a variant (when skipVariants), outside the filters (unless importFilteredWithoutStats),
+ *               or a game the user deleted, when many games are imported
  *  - duplicate: already in the library, or earlier in the same text
  *  - imported:  stored. Variants, filtered and very short games are stored with excludedFromStats.
- *               A deleted game that comes back is restored (deletedAt cleared).
+ *               A single pasted game that had been deleted is restored (deletedAt cleared).
  */
 export async function importGames(
   text: string,
@@ -125,6 +127,9 @@ export async function importGames(
   const report = options.onProgress ?? (() => undefined);
   const parse = options.parse ?? parseGames;
   const parsed = await parse(text, (fraction) => report({ phase: 'read', fraction }));
+  // Pasting one deleted game asks for it back; "my latest 50 games" does not (ADR-0005).
+  const restoreDeleted =
+    parsed.length === 1 && (options.source === 'paste' || options.source === 'manual');
   const items: ImportItem[] = [];
   const candidates: { item: ImportItem; game: Game }[] = [];
 
@@ -195,9 +200,7 @@ export async function importGames(
     candidates.push({ item, game });
   }
 
-  const isFirstImport = (await database.games.count()) === 0;
-
-  // 2. Store: new games, restore deleted ones, mark the rest as duplicates.
+  // 2. Store: new games, restore a deleted one (or leave it deleted), mark the rest as duplicates.
   const counts = { imported: 0, duplicates: 0, errors: 0, skipped: 0 };
   const batch: ImportBatch = {
     id: batchId,
@@ -224,6 +227,8 @@ export async function importGames(
         item.outcome = 'duplicate';
         item.excluded = undefined;
         item.gameId = old?.id ?? game.id;
+      } else if (old && !restoreDeleted) {
+        Object.assign(item, { outcome: 'skipped', reason: 'deleted', excluded: undefined });
       } else if (old) {
         item.restored = true;
         item.gameId = old.id;
@@ -253,7 +258,8 @@ export async function importGames(
     await database.importBatches.add(batch);
   });
 
-  if (isFirstImport && counts.imported > 0) void requestPersistentStorage();
+  // On every import: does nothing once granted, and a refusal is worth asking about again.
+  if (counts.imported > 0) void requestPersistentStorage();
 
   const okGames = candidates.map((c) => c.game);
   return {
@@ -264,21 +270,63 @@ export async function importGames(
 }
 
 /**
+ * Saves the user's color on games, and marks their analyses as graded by old rules, together:
+ * key moments and threats are the user's, so they must be derived again for the new color. The
+ * mark (algorithmVersion 0) makes regradeOld finish the work at the next start if the app closes
+ * before the caller did it. Returns the changed games that have an analysis.
+ */
+async function saveColors(colors: ReadonlyMap<Id, Color>, database: ChessCoachDb): Promise<Id[]> {
+  const updatedAt = new Date().toISOString();
+  return database.transaction('rw', database.games, database.analyses, async () => {
+    const ids = [...colors.keys()];
+    await database.games.bulkUpdate(
+      ids.map((key) => ({ key, changes: { userColor: colors.get(key)!, updatedAt } })),
+    );
+    const analyses = database.analyses.where('gameId').anyOf(ids);
+    const analysed = (await analyses.uniqueKeys()) as Id[];
+    await analyses.modify({ algorithmVersion: 0 });
+    return analysed;
+  });
+}
+
+/** The user says which color they played in one game; its analysis follows at once. */
+export async function setUserColor(
+  gameId: Id,
+  color: Color,
+  database: ChessCoachDb = defaultDb,
+): Promise<void> {
+  await saveColors(new Map([[gameId, color]]), database);
+  await regradeGame(gameId, database);
+}
+
+/**
  * After the user saves a username: fill userColor in games that were imported without one.
- * Returns how many games changed.
+ * Returns how many games changed, as soon as the colors are saved. Their analyses are graded
+ * again after that, one game at a time, so hundreds of games do not freeze the screen.
  */
 export async function fillUserColors(
   username: string,
   database: ChessCoachDb = defaultDb,
 ): Promise<number> {
-  const now = new Date().toISOString();
-  return database.transaction('rw', database.games, async () => {
-    const games = await database.games.filter((g) => g.userColor === null).toArray();
-    const changed = games
-      .map((g) => ({ ...g, userColor: colorOf(g, username) }))
-      .filter((g) => g.userColor !== null)
-      .map((g) => ({ ...g, updatedAt: now }));
-    await database.games.bulkPut(changed);
-    return changed.length;
+  const colors = new Map<Id, Color>();
+  const analysed = await database.transaction('rw', database.games, database.analyses, async () => {
+    for (const g of await database.games.filter((g) => g.userColor === null).toArray()) {
+      const color = colorOf(g, username);
+      if (color) colors.set(g.id, color);
+    }
+    return colors.size > 0 ? saveColors(colors, database) : [];
   });
+  void regradeOneByOne(analysed, database);
+  return colors.size;
+}
+
+async function regradeOneByOne(ids: Id[], database: ChessCoachDb): Promise<void> {
+  for (const id of ids) {
+    try {
+      await regradeGame(id, database);
+    } catch {
+      // Still marked: regradeOld tries again at the next start.
+    }
+    await new Promise((resolve) => setTimeout(resolve)); // let the screen draw and answer taps
+  }
 }

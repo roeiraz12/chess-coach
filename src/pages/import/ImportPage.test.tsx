@@ -52,6 +52,16 @@ describe('import one game', () => {
     expect(alert).toHaveTextContent('7. Nxe5');
   });
 
+  it('says so when saving failed, and can try again', async () => {
+    const failed = vi.spyOn(db.importBatches, 'add').mockRejectedValueOnce(new Error('closed'));
+    renderAt('/import');
+    await paste('הדבק כאן PGN של משחק', read('chesscom-single.pgn'));
+    await userEvent.click(screen.getByRole('button', { name: 'ייבא' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('הייבוא לא הצליח');
+    expect(screen.getByRole('button', { name: 'ייבא' })).toBeEnabled();
+    failed.mockRestore();
+  });
+
   it('shows a summary when several games are pasted', async () => {
     renderAt('/import');
     await paste('הדבק כאן PGN של משחק', read('multi.pgn'));
@@ -98,6 +108,25 @@ describe('import many games (wizard)', () => {
     expect(asked[0]).toBe('https://api.chess.com/pub/player/coach_tester/games/archives');
     const games = await liveGames();
     expect(games.every((g) => g.source === 'chesscom')).toBe(true);
+  });
+
+  it('a database error is not "no connection", and deleted games stay deleted', async () => {
+    fakeChesscom();
+    await saveProfile({ chessUsername: 'Coach_Tester' });
+    const full = Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+    const failed = vi.spyOn(db.importBatches, 'add').mockRejectedValueOnce(full);
+    renderAt('/import/many');
+    await userEvent.click(await screen.findByRole('button', { name: 'ייבא מ-Chess.com' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('אין מספיק מקום');
+    failed.mockRestore();
+
+    await userEvent.click(screen.getByRole('button', { name: 'ייבא מ-Chess.com' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'ייבוא נוסף' }));
+    const [game] = await liveGames();
+    await db.games.update(game!.id, { deletedAt: '2026-12-20T00:00:00.000Z' });
+    await userEvent.click(await screen.findByRole('button', { name: 'ייבא מ-Chess.com' }));
+    expect(await screen.findByText('נמחקו בעבר ולא הוחזרו: 1')).toBeInTheDocument();
+    expect(await liveGames()).toHaveLength(2);
   });
 
   it('says when there is no such player, and keeps the saved name', async () => {

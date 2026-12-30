@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { getProfile } from '../../db/db';
 import { ChessToken } from '../../components/ChessToken';
 import { importGames, NO_FILTERS, type ImportResult } from '../../services/import/importGames';
+import { isStorageFull } from '../../services/storage/errors';
 import { t, type StringKey } from '../../i18n/t';
 import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
@@ -43,6 +44,10 @@ export function ImportPage() {
       } else if (item.gameId) {
         navigate(`/game/${item.gameId}`); // new or already in the library: open it
       }
+    } catch (e) {
+      setProblem({
+        text: t(isStorageFull(e) ? 'import.error.storage-full' : 'import.error.failed'),
+      });
     } finally {
       setBusy(false);
     }

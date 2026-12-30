@@ -48,16 +48,15 @@ export interface FetchOptions {
 
 async function getJson<T>(url: string, options: FetchOptions): Promise<T> {
   const fetchImpl = options.fetchImpl ?? fetch;
-  let response: Response;
   try {
-    response = await fetchImpl(url, { signal: options.signal });
+    const response = await fetchImpl(url, { signal: options.signal });
+    if (response.status === 404) throw new ChesscomError('not-found');
+    if (!response.ok) throw new ChesscomError('network');
+    return (await response.json()) as T; // the connection can also break here, mid-answer
   } catch (e) {
-    if (options.signal?.aborted) throw e;
+    if (options.signal?.aborted || e instanceof ChesscomError) throw e;
     throw new ChesscomError('network');
   }
-  if (response.status === 404) throw new ChesscomError('not-found');
-  if (!response.ok) throw new ChesscomError('network');
-  return (await response.json()) as T;
 }
 
 /** The PGN of the user's latest `count` games that match, newest first, as one text. */

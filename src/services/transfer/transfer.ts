@@ -2,14 +2,19 @@
  * The transfer file (A2.3): the library and its analyses in one JSON file, to analyse on a
  * computer and look on the phone (lesson 20). Loading merges: nothing is overwritten that is
  * as good or better, and the same game is never added twice (same id = same PGN, ADR-0005).
+ * A game already here only gets what analysing and opening it would have added: accuracy, the
+ * opening's name and when it was opened.
  *
- * Training items (A4.2) travel too: one per position and wrong move, merged by their results.
+ * Training items (A4.2) travel too: one per position and wrong move, merged by their results,
+ * and only with their game: an exercise cannot be shown without it.
  *
  * Not in the file: the analysis queue (each device has its own), the settings and the
  * import history. Deleted games stay out.
  */
 import { db as defaultDb, type ChessCoachDb } from '../../db/db';
-import type { Game, GameAnalysis, TrainingItem } from '../../model/types';
+import { requestPersistentStorage } from '../../db/persist';
+import type { AnalysisJob, Game, GameAnalysis, TrainingItem } from '../../model/types';
+import { jobId } from '../analysis/queue';
 
 export const TRANSFER_FORMAT = 'chess-coach-transfer';
 export const TRANSFER_VERSION = 1;
@@ -46,7 +51,9 @@ export async function exportTransfer(
   const games = (await database.games.toArray()).filter((g) => g.deletedAt === null);
   const ids = new Set(games.map((g) => g.id));
   const analyses = (await database.analyses.toArray()).filter((a) => ids.has(a.gameId));
-  const trainingItems = (await database.trainingItems.toArray()).filter((t) => !t.deletedAt);
+  const trainingItems = (await database.trainingItems.toArray()).filter(
+    (t) => !t.deletedAt && t.sourceGameId !== undefined && ids.has(t.sourceGameId),
+  );
   return {
     format: TRANSFER_FORMAT,
     version: TRANSFER_VERSION,
@@ -100,7 +107,7 @@ export async function loadTransfer(
 
   const tables = [database.games, database.analyses, database.jobs, database.trainingItems];
   await database.transaction('rw', tables, async () => {
-    // Games: a game already here (by id or PGN hash, even if deleted here) is left as it is.
+    // Games: a game already here (by id or PGN hash, even if deleted here) is not added.
     const valid = file.games.filter((g) => g?.id && g.pgnOriginal && g.pgnHash && !g.deletedAt);
     const known = new Set(
       await database.games
@@ -129,11 +136,12 @@ export async function loadTransfer(
     result.gamesAdded = fresh.length;
 
     // Analyses: only of games that are here now, and only when better than the one here.
-    const here = new Set(
-      (await database.games.bulkGet([...new Set(file.analyses.map((a) => a?.gameId))]))
-        .filter((g) => g && !g.deletedAt)
-        .map((g) => g!.id),
+    const here = new Map(
+      (await database.games.bulkGet(valid.map((g) => g.id))).flatMap((g) =>
+        g && !g.deletedAt ? [[g.id, g] as const] : [],
+      ),
     );
+    const fromFile = new Map(valid.map((g) => [g.id, g]));
     const incoming = file.analyses.filter(
       (a) => a?.id && here.has(a.gameId) && Array.isArray(a.positions),
     );
@@ -144,41 +152,90 @@ export async function loadTransfer(
       if (!mine) result.analysesAdded++;
       else if (better(a, mine)) result.analysesImproved++;
       else return;
-      put.push(a);
+      // Key moments are the user's: another color here means deriving them again (regradeOld).
+      const sameColor = fromFile.get(a.gameId)!.userColor === here.get(a.gameId)!.userColor;
+      put.push(sameColor ? a : { ...a, algorithmVersion: 0 });
     });
     await database.analyses.bulkPut(put);
+    const completed = put.filter((a) => a.status === 'complete');
 
-    // A game that now has a complete analysis needs no background job: mark its waiting jobs
-    // done, so the progress bar counts it. (Games without a job get a done job from ensureJobs.)
-    const completed = new Set(put.filter((a) => a.status === 'complete').map((a) => a.gameId));
+    // What the analysis and the visits left on the game: a known game gets what it is missing.
+    // The accuracy is that of the analysis finished last (Game.accuracy), so it changes when that
+    // one came from the file.
+    const taken = new Set(completed.map((a) => a.id));
+    for (const gameId of new Set(completed.map((a) => a.gameId))) {
+      const all = await database.analyses.where('gameId').equals(gameId).toArray();
+      const last = all
+        .filter((a) => a.status === 'complete')
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+      if (last?.accuracyWhite === undefined || !taken.has(last.id)) continue;
+      const accuracy = { white: last.accuracyWhite, black: last.accuracyBlack };
+      await database.games.update(gameId, { accuracy });
+      here.get(gameId)!.accuracy = accuracy;
+    }
+    for (const [id, game] of here) {
+      const other = fromFile.get(id)!;
+      const missing: Partial<Game> = {};
+      if (!game.accuracy && other.accuracy) missing.accuracy = other.accuracy;
+      if (!game.openedAt && other.openedAt) missing.openedAt = other.openedAt;
+      // The three belong together: all from the file, or none.
+      if (!game.openingName && game.bookExitPly === undefined) {
+        if (other.eco) missing.eco = other.eco;
+        if (other.openingName) missing.openingName = other.openingName;
+        if (other.bookExitPly !== undefined) missing.bookExitPly = other.bookExitPly;
+      }
+      if (Object.keys(missing).length > 0) await database.games.update(id, missing);
+    }
+
+    // A game that now has a complete analysis needs no more work here. The job of that level is
+    // done (the progress bar counts it); a job still waiting at another level is dropped, as the
+    // queue itself does: calling it done would promise an analysis that does not exist.
     const jobs = await database.jobs
       .where('gameId')
-      .anyOf([...completed])
+      .anyOf([...new Set(completed.map((a) => a.gameId))])
       .toArray();
     const waiting = jobs.filter((j) => j.status === 'queued' || j.status === 'failed');
-    await database.jobs.bulkPut(waiting.map((j) => ({ ...j, status: 'done' as const })));
+    await database.jobs.bulkDelete(waiting.map((j) => j.id));
+    const running = new Set(jobs.filter((j) => j.status === 'running').map((j) => j.id));
+    const done = completed
+      .map((a): AnalysisJob => ({
+        id: jobId(a.gameId, a.profile),
+        gameId: a.gameId,
+        profile: a.profile,
+        status: 'done',
+        priority: 0,
+        kind: 'full',
+        queuedAt: new Date().toISOString(),
+        attempts: 0,
+      }))
+      .filter((j) => !running.has(j.id));
+    await database.jobs.bulkPut(done);
 
     // Training items: new ones are added; the same item gets the results it is missing, and the
-    // schedule of whichever side practised it last.
-    const items = (file.trainingItems ?? []).filter((t) => t?.id && Array.isArray(t.history));
+    // schedule of whichever side practised it last. Older files also hold items whose game is
+    // not in the file: without the game here they cannot be shown, so they stay out.
+    const wanted = (file.trainingItems ?? []).filter((t) => t?.id && Array.isArray(t.history));
+    const games = await database.games.bulkGet(wanted.map((t) => t.sourceGameId ?? ''));
+    const items = wanted.filter((_, i) => games[i] && !games[i].deletedAt);
     const mine = await database.trainingItems.bulkGet(items.map((t) => t.id));
     const merged: TrainingItem[] = [];
     items.forEach((t, i) => {
-      const here = mine[i];
-      if (!here) {
+      const old = mine[i];
+      if (!old) {
         result.trainingItemsAdded++;
         merged.push(t);
         return;
       }
-      const seen = new Set(here.history.map((h) => h.at));
-      const history = [...here.history, ...t.history.filter((h) => !seen.has(h.at))].sort((a, b) =>
+      const seen = new Set(old.history.map((h) => h.at));
+      const history = [...old.history, ...t.history.filter((h) => !seen.has(h.at))].sort((a, b) =>
         a.at.localeCompare(b.at),
       );
-      if (history.length === here.history.length) return;
-      const newer = t.updatedAt > here.updatedAt ? t : here;
+      if (history.length === old.history.length) return;
+      const newer = t.updatedAt > old.updatedAt ? t : old;
       merged.push({ ...newer, history });
     });
     await database.trainingItems.bulkPut(merged);
   });
+  if (result.gamesAdded > 0 || result.analysesAdded > 0) void requestPersistentStorage();
   return result;
 }

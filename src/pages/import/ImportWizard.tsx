@@ -7,7 +7,6 @@ import {
   fetchLatestGames,
   IMPORT_COUNTS,
   RECOMMENDED_COUNT,
-  type ChesscomErrorKind,
 } from '../../services/import/chesscomApi';
 import {
   fillUserColors,
@@ -17,7 +16,8 @@ import {
   type ImportResult,
 } from '../../services/import/importGames';
 import { parseInWorker } from '../../services/pgn/parseInWorker';
-import { t } from '../../i18n/t';
+import { isStorageFull } from '../../services/storage/errors';
+import { t, type StringKey } from '../../i18n/t';
 import type { AnalysisProfile, LocalProfile, Speed } from '../../model/types';
 import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
@@ -61,6 +61,12 @@ function analysisTime(count: number, level: AnalysisProfile): string {
 const progressPct = (p: ImportProgress) =>
   Math.round(p.phase === 'read' ? p.fraction * 50 : 50 + p.fraction * 50);
 
+/** Chess.com's answer has its own messages; anything else went wrong here, while saving. */
+function errorKey(e: unknown): StringKey {
+  if (e instanceof ChesscomError) return `wizard.error.${e.kind}`;
+  return isStorageFull(e) ? 'import.error.storage-full' : 'import.error.failed';
+}
+
 type Stage =
   | { kind: 'fetch'; found: number; count: number }
   | { kind: 'import'; progress: ImportProgress | null };
@@ -90,7 +96,7 @@ function Wizard({ profile }: { profile: LocalProfile }) {
   const [mode, setMode] = useState<'chesscom' | 'file'>('chesscom');
   const [settings, setSettings] = useState(() => initialSettings(profile));
   const [stage, setStage] = useState<Stage | null>(null);
-  const [error, setError] = useState<ChesscomErrorKind | null>(null);
+  const [error, setError] = useState<StringKey | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   const abort = useRef<AbortController | null>(null);
 
@@ -164,16 +170,19 @@ function Wizard({ profile }: { profile: LocalProfile }) {
       await runImport(text, 'chesscom');
     } catch (e) {
       if (controller.signal.aborted) return;
-      setError(e instanceof ChesscomError ? e.kind : 'network');
+      setError(errorKey(e));
     } finally {
       setStage(null);
     }
   }
 
   async function fromFile(text: string, fileName?: string) {
+    setError(null);
     try {
       await saveSettings();
       await runImport(text, 'file', fileName);
+    } catch (e) {
+      setError(errorKey(e));
     } finally {
       setStage(null);
     }
@@ -193,7 +202,16 @@ function Wizard({ profile }: { profile: LocalProfile }) {
       }}
     />
   ) : (
-    <FileForm stage={stage} onPrev={() => setMode('chesscom')} onImport={fromFile} />
+    <FileForm
+      stage={stage}
+      error={error}
+      onError={(e) => setError(e === null ? null : errorKey(e))}
+      onPrev={() => {
+        setError(null);
+        setMode('chesscom');
+      }}
+      onImport={fromFile}
+    />
   );
 }
 
@@ -233,7 +251,7 @@ function ChesscomForm({
   onChange: (s: WizardSettings) => void;
   level: AnalysisProfile;
   stage: Stage | null;
-  error: ChesscomErrorKind | null;
+  error: StringKey | null;
   onImport: () => void;
   onFile: () => void;
 }) {
@@ -319,7 +337,7 @@ function ChesscomForm({
 
       {error && (
         <p className={controls.error} role="alert">
-          {t(`wizard.error.${error}`)}
+          {t(error)}
         </p>
       )}
       {stage && <StageProgress stage={stage} />}
@@ -364,10 +382,15 @@ interface Chosen {
 
 function FileForm({
   stage,
+  error,
+  onError,
   onPrev,
   onImport,
 }: {
   stage: Stage | null;
+  error: StringKey | null;
+  /** Reading a chosen file failed; null = trying again. */
+  onError: (e: unknown) => void;
   onPrev: () => void;
   onImport: (text: string, fileName?: string) => Promise<void>;
 }) {
@@ -377,14 +400,20 @@ function FileForm({
   const ready = (files.length > 0 || text.trim() !== '') && !busy;
 
   async function choose(list: FileList | null) {
-    const chosen = await Promise.all(
-      [...(list ?? [])].map(async (f) => {
-        const content = await f.text();
-        // A quick count for the card; the import itself checks every game.
-        return { name: f.name, text: content, games: (content.match(/^\[Event /gm) ?? []).length };
-      }),
-    );
-    setFiles(chosen);
+    onError(null);
+    try {
+      const chosen = await Promise.all(
+        [...(list ?? [])].map(async (f) => {
+          const content = await f.text();
+          // A quick count for the card; the import itself checks every game.
+          const games = (content.match(/^\[Event /gm) ?? []).length;
+          return { name: f.name, text: content, games };
+        }),
+      );
+      setFiles(chosen);
+    } catch (e) {
+      onError(e);
+    }
   }
 
   function run() {
@@ -450,6 +479,11 @@ function FileForm({
         </ul>
       )}
 
+      {error && (
+        <p className={controls.error} role="alert">
+          {t(error)}
+        </p>
+      )}
       {stage && <StageProgress stage={stage} />}
       <div className={controls.row}>
         <button type="button" className={controls.secondary} onClick={onPrev} disabled={busy}>

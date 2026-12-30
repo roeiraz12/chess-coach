@@ -56,7 +56,12 @@ function bestAnalysis(analyses: GameAnalysis[]): GameAnalysis | undefined {
     .sort((a, b) => LEVEL_ORDER.indexOf(b.profile) - LEVEL_ORDER.indexOf(a.profile))[0];
 }
 
-async function newMistakes(database: ChessCoachDb, known: Set<string>): Promise<NewMistake[]> {
+/** The first `count` new mistakes. Stops there: every game read is a big analysis record. */
+async function newMistakes(
+  database: ChessCoachDb,
+  known: Set<string>,
+  count: number,
+): Promise<NewMistake[]> {
   const games = (await database.games.toArray())
     .filter((g) => g.deletedAt === null && g.openedAt && g.userColor)
     .sort((a, b) => b.openedAt!.localeCompare(a.openedAt!));
@@ -84,6 +89,7 @@ async function newMistakes(database: ChessCoachDb, known: Set<string>): Promise<
         solutionUci: move.bestUci ? [move.bestUci] : [],
         tags: move.tags ?? [],
       });
+      if (out.length >= count) return out;
     }
   }
   return out;
@@ -102,10 +108,14 @@ export async function todaysQueue(
   fresh: NewMistake[];
   left: number;
   done: number;
-  /** All items: some exist, just none due today. */
+  /** All items that can be practised here: some exist, just none due today. */
   items: number;
 }> {
-  const items = (await database.trainingItems.toArray()).filter((i) => i.deletedAt === null);
+  const all = (await database.trainingItems.toArray()).filter((i) => i.deletedAt === null);
+  // An item whose game is not on this device cannot be shown, so it takes no place today.
+  const gameIds = [...new Set(all.flatMap((i) => i.sourceGameId ?? []))];
+  const here = new Set(await database.games.where('id').anyOf(gameIds).primaryKeys());
+  const items = all.filter((i) => i.sourceGameId !== undefined && here.has(i.sourceGameId));
   const done = practisedToday(items, now).length;
   const left = Math.max(0, limit - done);
   const end = tomorrow(now).toISOString();
@@ -115,7 +125,7 @@ export async function todaysQueue(
     .slice(0, left);
   const fresh =
     due.length < left
-      ? (await newMistakes(database, new Set(items.map((i) => i.id)))).slice(0, left - due.length)
+      ? await newMistakes(database, new Set(all.map((i) => i.id)), left - due.length)
       : [];
   return { due, fresh, left, done, items: items.length };
 }

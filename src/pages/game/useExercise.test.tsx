@@ -29,6 +29,40 @@ const before: PositionEval = {
   ],
 };
 
+/** The engine's answer after a bad try: White mates. */
+const MATED = {
+  bestmove: 'h5f7',
+  lines: [{ uciMoves: ['h5f7'], eval: { kind: 'mate' as const, value: 1 } }],
+  depth: 10,
+};
+const EQUAL = { bestmove: 'a2a3', lines: [{ uciMoves: ['a2a3'], eval: cp(0) }], depth: 10 };
+
+/** An exercise with a try on the board that the engine has not answered yet. */
+function setupChecking() {
+  let answer: (v: unknown) => void = () => {};
+  let signal: AbortSignal | undefined;
+  const analyse = vi.fn((_: string, o: AnalyseOptions) => {
+    signal = o.signal;
+    return new Promise((resolve) => (answer = resolve));
+  });
+  const hook = setup({ analyse } as never);
+  let pending: Promise<void> | undefined;
+  act(() => {
+    pending = hook.result.current.ex.tryMove(from, 'h7', 'h6', false);
+  });
+  expect(hook.result.current.ex.checking).toBe(true);
+  return {
+    ...hook,
+    aborted: () => signal?.aborted,
+    /** The engine answers now, too late. */
+    late: (v: unknown) =>
+      act(async () => {
+        answer(v);
+        await pending;
+      }),
+  };
+}
+
 function setup(engine?: { analyse: (fen: string, o: AnalyseOptions) => Promise<never> }) {
   const onResult = vi.fn();
   const hook = renderHook(() => {
@@ -58,7 +92,7 @@ describe('the "find a better move" exercise', () => {
   });
 
   it('plays a wrong move for a moment, then takes it back', async () => {
-    const { result } = setup(); // no engine: a move outside the saved lines counts as wrong
+    const { result } = setup({ analyse: () => Promise.resolve(MATED) } as never);
     await act(() => result.current.ex.tryMove(from, 'a7', 'a6', false));
     expect(result.current.ex.state?.message).toBe('wrong');
     expect(result.current.nav.free?.nodes[0]?.uci).toBe('a7a6');
@@ -118,6 +152,58 @@ describe('the "find a better move" exercise', () => {
     });
     expect(result.current.ex.state?.message).toBe('wrong');
     await waitFor(() => expect(result.current.nav.free).toBeNull(), { timeout: 2000 });
+  });
+
+  it('a hint while a try is checked takes the try back, and the late verdict is ignored', async () => {
+    const { result, onResult, aborted, late } = setupChecking();
+    act(() => result.current.ex.hint());
+    expect(aborted()).toBe(true); // the engine is free for the next try
+    await late(EQUAL);
+    expect(result.current.ex.state).toMatchObject({ phase: 'trying', hints: 1, flash: false });
+    expect(result.current.nav.free).toBeNull();
+    expect(result.current.ex.trying).toBe(true);
+    expect(onResult).not.toHaveBeenCalled();
+    // The hint counts for the next try.
+    await act(() => result.current.ex.tryMove(from, 'd8', 'e7', false));
+    expect(onResult).toHaveBeenCalledExactlyOnceWith(mistake.id, 'hinted', 1, 2);
+  });
+
+  it('the solution while a try is checked is the only result', async () => {
+    const { result, onResult, late } = setupChecking();
+    act(() => result.current.ex.reveal());
+    await late(EQUAL);
+    expect(onResult).toHaveBeenCalledExactlyOnceWith(mistake.id, 'revealed', 0, 1);
+    expect(result.current.ex.state).toMatchObject({ phase: 'done', result: 'revealed' });
+    expect(result.current.nav.free?.nodes[0]?.uci).toBe('g7g6');
+  });
+
+  it('the solution during the red flash stays on the board', async () => {
+    const { result, late } = setupChecking();
+    await late(MATED);
+    expect(result.current.ex.state?.flash).toBe(true);
+    act(() => result.current.ex.reveal());
+    await act(() => new Promise((r) => setTimeout(r, 700)));
+    expect(result.current.nav.free?.nodes[0]?.uci).toBe('g7g6');
+    expect(result.current.ex.state).toMatchObject({ phase: 'done', flash: false });
+  });
+
+  it('leaving the exercise (skip) ends the check without a result', async () => {
+    const { unmount, onResult, aborted, late } = setupChecking();
+    unmount();
+    expect(aborted()).toBe(true);
+    await late(EQUAL);
+    expect(onResult).not.toHaveBeenCalled();
+  });
+
+  it('an engine failure is not a wrong try: it is taken back and does not count', async () => {
+    const analyse = vi.fn().mockRejectedValueOnce(new Error('crashed')).mockResolvedValue(EQUAL);
+    const { result, onResult } = setup({ analyse } as never);
+    await act(() => result.current.ex.tryMove(from, 'h7', 'h6', false));
+    expect(result.current.ex.state).toMatchObject({ message: 'failed', flash: false, tries: 0 });
+    expect(result.current.nav.free).toBeNull();
+    expect(onResult).not.toHaveBeenCalled();
+    await act(() => result.current.ex.tryMove(from, 'h7', 'h6', false));
+    expect(onResult).toHaveBeenCalledExactlyOnceWith(mistake.id, 'solved', 0, 1);
   });
 
   it('drops a verdict that comes after the user left', async () => {

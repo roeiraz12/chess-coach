@@ -1,9 +1,10 @@
 import { Link } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/db';
 import { useProfile } from '../../hooks/useProfile';
 import { t } from '../../i18n/t';
 import { DEFAULT_DAILY_LIMIT, loadSession, todaysQueue } from '../../services/training/daily';
-import { endOf, loadBotGame, nodesOf } from '../../services/bot/game';
+import { isOpenGame, loadBotGame } from '../../services/bot/game';
 import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
 import styles from './HomePage.module.css';
@@ -27,8 +28,15 @@ export function HomePage() {
 function DailyCard() {
   const profile = useProfile();
   const limit = profile?.settings.dailyLimit ?? DEFAULT_DAILY_LIMIT;
-  const queue = useLiveQuery(() => todaysQueue(limit), [limit]);
-  if (!queue) return null;
+  const data = useLiveQuery(
+    async () => ({
+      queue: await todaysQueue(limit),
+      hasGames: (await db.games.filter((g) => g.deletedAt === null).first()) !== undefined,
+    }),
+    [limit],
+  );
+  if (!data) return null;
+  const { queue, hasGames } = data;
   const open = loadSession();
   const count = queue.due.length + queue.fresh.length;
 
@@ -50,15 +58,19 @@ function DailyCard() {
         </Link>
       </>
     );
+  else if (queue.done > 0 || queue.items > 0)
+    body = (
+      <p className={styles.line}>{queue.done > 0 ? t('home.dailyDone') : t('home.dailyNone')}</p>
+    );
+  // No exercise yet: the next step is a game, from outside or from the library.
   else
     body = (
-      <p className={styles.line}>
-        {queue.done > 0
-          ? t('home.dailyDone')
-          : queue.items > 0
-            ? t('home.dailyNone')
-            : t('home.dailyEmpty')}
-      </p>
+      <>
+        <p className={styles.line}>{hasGames ? t('home.dailyEmpty') : t('home.noGames')}</p>
+        <Link to={hasGames ? '/library' : '/import'} className={controls.primary}>
+          {hasGames ? t('game.toLibrary') : t('home.import')}
+        </Link>
+      </>
     );
 
   return (
@@ -72,7 +84,7 @@ function DailyCard() {
 /** Playing the bot (A5): start, or continue the game left open. */
 function PlayCard() {
   const game = loadBotGame();
-  const open = game && !endOf(nodesOf(game));
+  const open = game && isOpenGame(game);
   return (
     <section className={styles.card} aria-label={t('home.play')}>
       <h2 className={styles.title}>♟ {t('home.play')}</h2>

@@ -10,7 +10,7 @@ import { HomePage } from '../home/HomePage';
 import { TrainPage } from './TrainPage';
 
 /** 1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6?? 4. Qxf7#, the user is Black, the game opened already. */
-async function seedScholar() {
+async function seedScholar(deepDisagrees = false) {
   const before = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3';
   const afterNf6 = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4';
   const now = new Date().toISOString();
@@ -51,7 +51,23 @@ async function seedScholar() {
     },
   };
   await analyseGame({ game, profile: 'balanced', engine, database: db });
+  if (!deepDisagrees) return;
+  // A deeper level that likes the move played: no mistake there.
+  const likesIt = {
+    ...engine,
+    analyse: (fen: string, options: AnalyseOptions) => {
+      const uciMoves = fen === before ? ['g8f6'] : ['a2a3'];
+      const lines = Array.from({ length: options.multiPv ?? 1 }, () => ({
+        uciMoves,
+        eval: { kind: 'cp' as const, value: 0 },
+      }));
+      return Promise.resolve({ bestmove: uciMoves[0]!, lines, depth: 20 });
+    },
+  };
+  await analyseGame({ game, profile: 'deep', engine: likesIt, database: db });
 }
+
+const results = async () => (await db.trainingItems.toArray())[0]!.history.map((h) => h.result);
 
 const renderAt = (path: string) =>
   render(
@@ -82,7 +98,10 @@ describe('the daily review', () => {
     expect(card()).toHaveTextContent(/ליריב יש איום מט/);
     await userEvent.click(screen.getByRole('button', { name: '🔑 פתרון' }));
     expect(card()).toHaveTextContent(/🔑 הפתרון:.*g6/);
-    expect(screen.getByRole('link', { name: 'למשחק' })).toHaveAttribute('href', '/game/scholar');
+    expect(screen.getByRole('link', { name: 'למשחק' })).toHaveAttribute(
+      'href',
+      '/game/scholar?ply=5', // before the mistake, 3...Nf6
+    );
     // Scheduled: shown = back tomorrow.
     await waitFor(async () => {
       const [item] = await db.trainingItems.toArray();
@@ -92,6 +111,50 @@ describe('the daily review', () => {
     await userEvent.click(screen.getByRole('button', { name: 'סיום' }));
     expect(await screen.findByRole('heading', { name: 'סיימת להיום!' })).toBeInTheDocument();
     expect(screen.getByText('🔑 עם פתרון').nextSibling).toHaveTextContent('1');
+  });
+
+  it('counts only the first result: "try again" and coming back are practice', async () => {
+    await seedScholar();
+    const page = renderAt('/train');
+    await userEvent.click(await screen.findByRole('button', { name: '🔑 פתרון' }));
+    await waitFor(async () => expect(await results()).toEqual(['wrong']));
+    const due = (await db.trainingItems.toArray())[0]!.srs.due;
+
+    await userEvent.click(screen.getByRole('button', { name: 'נסה שוב' }));
+    await userEvent.click(screen.getByRole('button', { name: 'רמז ראשון' }));
+    await userEvent.click(screen.getByRole('button', { name: '🔑 פתרון' }));
+    page.unmount();
+    // Back to the same exercise, which has its result already.
+    renderAt('/train');
+    await userEvent.click(await screen.findByRole('button', { name: '🔑 פתרון' }));
+    await userEvent.click(screen.getByRole('button', { name: 'סיום' }));
+    expect(await screen.findByText('🔑 עם פתרון')).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50)); // a second write would land by now
+    expect(await results()).toEqual(['wrong']);
+    expect((await db.trainingItems.toArray())[0]!.srs.due).toBe(due);
+  });
+
+  it('keeps its card when a deeper analysis came later and disagrees', async () => {
+    await seedScholar();
+    const page = renderAt('/train'); // makes the item, from the balanced level
+    await screen.findByRole('region', { name: 'מה עדיף?' });
+    page.unmount();
+    const items = await db.trainingItems.toArray();
+    await seedScholar(true);
+    await db.trainingItems.bulkPut(items);
+
+    const again = renderAt('/train');
+    await userEvent.click(await screen.findByRole('button', { name: '🔑 פתרון' }));
+    expect(screen.getByRole('region', { name: 'מה עדיף?' })).toHaveTextContent(/עדיף:.*g6/);
+    again.unmount();
+
+    // Only the level that disagrees is left: the item's own solution still makes a card.
+    localStorage.clear();
+    await db.trainingItems.bulkPut(items);
+    await db.analyses.filter((a) => a.profile === 'balanced').delete();
+    renderAt('/train');
+    await userEvent.click(await screen.findByRole('button', { name: '🔑 פתרון' }));
+    expect(screen.getByRole('region', { name: 'מה עדיף?' })).toHaveTextContent(/עדיף:.*g6/);
   });
 
   it('a skip moves the exercise to tomorrow and ends the session', async () => {

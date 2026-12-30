@@ -1,6 +1,6 @@
 import type { PositionEval } from '../../model/types';
 import { winPct } from '../engine/uci';
-import { judgeByEval, judgeKnown } from './judge';
+import { judgeByEval, judgeEnd, judgeKnown } from './judge';
 
 const cp = (value: number) => ({ kind: 'cp' as const, value });
 const before: PositionEval = {
@@ -35,5 +35,28 @@ describe('judging a try', () => {
     expect(judgeKnown(before, 'a7a6', 'b7b5', 'black')).toBeUndefined();
     expect(judgeByEval(before, cp(-10), 'black')).toBe('correct');
     expect(judgeByEval(before, cp(250), 'black')).toBe('wrong');
+  });
+
+  it('a mate is correct for both colours, even when the best move was a mate too', () => {
+    const winning = (mate: number): PositionEval => {
+      const ev = { kind: 'mate' as const, value: mate };
+      return { ...before, eval: ev, winPct: winPct(ev), lines: undefined };
+    };
+    // Black is mated by the queen on f7; White is mated by the queen on h4.
+    const blackMated = 'r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4';
+    const whiteMated = 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3';
+    expect(judgeEnd(winning(1), blackMated, 'white')).toBe('correct');
+    expect(judgeEnd(winning(-1), whiteMated, 'black')).toBe('correct');
+  });
+
+  it('a stalemate is a draw: wrong when winning, correct when losing', () => {
+    const stalemate = '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1';
+    const at = (value: number) => ({ ...before, eval: cp(value), winPct: winPct(cp(value)) });
+    expect(judgeEnd(at(900), stalemate, 'white')).toBe('wrong');
+    expect(judgeEnd(at(-900), stalemate, 'white')).toBe('correct');
+  });
+
+  it('says nothing about a position where the game goes on', () => {
+    expect(judgeEnd(before, '7k/8/6K1/8/8/8/8/5Q2 b - - 0 1', 'white')).toBeUndefined();
   });
 });

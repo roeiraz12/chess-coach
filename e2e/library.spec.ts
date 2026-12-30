@@ -16,7 +16,7 @@ test('paste a game, find it in the library after a reload and offline', async ({
 
   // The game screen: both players, the board, the move list.
   await expect(page).toHaveURL(/\/game\//);
-  await expect(page.getByText('opponent_one')).toBeVisible();
+  await expect(page.getByText('opponent_one').first()).toBeVisible();
   await expect(page.locator('cg-board')).toBeVisible();
   await page.getByRole('button', { name: /הבא/ }).click();
   await expect(page.locator('[aria-current="true"]')).toContainText('e4');

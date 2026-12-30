@@ -68,6 +68,18 @@
   white-space: nowrap;
 }
 
+/* "Which colour did you play?": the question, and the two players as buttons. */
+.askColor {
+  flex: none;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.colorButton {
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
 .elo {
   color: var(--color-text-muted);
 }

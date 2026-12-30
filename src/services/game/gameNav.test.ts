@@ -71,6 +71,27 @@ describe('game navigation', () => {
     expect(back.cursor).toBe(s.cursor);
   });
 
+  it('"back" from elsewhere in the game drops the variation and stays there', () => {
+    const s = run(
+      stateOf('variations.pgn'),
+      { type: 'move', from: 'd2', to: 'd4' },
+      { type: 'first' },
+      { type: 'next' },
+      { type: 'next' },
+    );
+    expect(s.free).not.toBeNull();
+    const back = run(s, { type: 'backToMain' });
+    expect(back.free).toBeNull();
+    expect(back.cursor).toBe(s.cursor);
+  });
+
+  it('opens at a move it is given, or at the start when the game has no such move', () => {
+    const { tree } = stateOf('variations.pgn');
+    const e4 = tree.nodes[tree.rootId]!.children[0]!;
+    expect(san(initialNav(tree, false, e4))).toBe('e4');
+    expect(initialNav(tree, false, 'gone').cursor).toBe(tree.rootId);
+  });
+
   it('refuses illegal moves and moves of the wrong side', () => {
     const s = stateOf('variations.pgn');
     expect(run(s, { type: 'move', from: 'e7', to: 'e5' })).toBe(s); // black, but white to move

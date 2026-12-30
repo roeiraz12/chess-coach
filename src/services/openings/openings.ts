@@ -24,10 +24,16 @@ const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -';
 let loading: Promise<Book> | null = null;
 
 export function loadBook(): Promise<Book> {
-  loading ??= import('../../data/openings.json').then(({ default: data }) => ({
-    positions: new Set(data.book),
-    names: new Map(Object.entries(data.names) as [string, [string, string]][]),
-  }));
+  loading ??= import('../../data/openings.json').then(
+    ({ default: data }) => ({
+      positions: new Set(data.book),
+      names: new Map(Object.entries(data.names) as [string, [string, string]][]),
+    }),
+    (e: unknown) => {
+      loading = null; // offline, for example: the next call tries again
+      throw e;
+    },
+  );
   return loading;
 }
 

@@ -20,7 +20,8 @@ export function LevelRow({
   onResume,
   onSummary,
 }: {
-  level: AnalysisProfile;
+  /** undefined for a moment, until the settings are read. */
+  level: AnalysisProfile | undefined;
   onLevel: (level: AnalysisProfile) => void;
   evalLabel: string | undefined;
   run: RunState;
@@ -28,9 +29,9 @@ export function LevelRow({
   onResume: () => void;
   onSummary?: () => void;
 }) {
-  const i = LEVEL_ORDER.indexOf(level);
-  const simpler = LEVEL_ORDER[i - 1];
-  const deeper = LEVEL_ORDER[i + 1];
+  const i = level ? LEVEL_ORDER.indexOf(level) : undefined;
+  const simpler = i === undefined ? undefined : LEVEL_ORDER[i - 1];
+  const deeper = i === undefined ? undefined : LEVEL_ORDER[i + 1];
   const progress = run.kind === 'running' ? run.progress : null;
 
   let status: React.ReactNode;
@@ -74,7 +75,8 @@ export function LevelRow({
       </button>
       <button type="button" className={styles.middle} disabled={!action} onClick={action}>
         <span className={styles.level}>
-          {t('level.label', { level: t(`level.${level}` as StringKey) })}
+          {/* A space keeps the row's height until the level is known. */}
+          {level ? t('level.label', { level: t(`level.${level}` as StringKey) }) : '\u00a0'}
           {run.kind === 'running' && evalLabel && (
             <>
               {' · '}

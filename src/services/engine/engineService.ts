@@ -62,6 +62,7 @@ export class EngineService {
   private makeTransport: TransportFactory;
   private timeoutMs: number;
   private running: Promise<Running> | null = null;
+  private client: UciClient | null = null;
   private queue: Request[] = [];
   private busy = false;
 
@@ -70,10 +71,12 @@ export class EngineService {
     this.timeoutMs = timeoutMs;
   }
 
-  /** Starts the engine on first use. */
+  /** Starts the engine on first use, and again after it died between two searches. */
   private start(): Promise<Running> {
+    if (this.client?.isDead) this.restart();
     if (!this.running) {
       const client = new UciClient(this.makeTransport());
+      this.client = client;
       const starting = withTimeout(
         (async () => {
           await client.init({ Hash: ENGINE_HASH_MB });
@@ -114,10 +117,10 @@ export class EngineService {
       };
       signal?.addEventListener('abort', () => {
         const i = this.queue.indexOf(request);
-        if (i >= 0) {
-          this.queue.splice(i, 1);
-          reject(new AbortError());
-        }
+        if (i >= 0) this.queue.splice(i, 1);
+        // Also when the search is on: whoever asked goes on at once, and does not wait for the
+        // engine to finish (or for the timeout, if it is stuck). The answer is thrown away.
+        reject(new AbortError());
       });
       this.queue.push(request);
       void this.pump();
@@ -177,6 +180,7 @@ export class EngineService {
   private restart() {
     const old = this.running;
     this.running = null;
+    this.client = null;
     void old?.then((r) => r.client.terminate()).catch(() => undefined);
   }
 

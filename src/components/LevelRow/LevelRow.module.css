@@ -2,7 +2,8 @@
   flex: none;
   display: flex;
   gap: var(--space-1);
-  min-block-size: var(--touch-target);
+  /* Room for a two-line label on a narrow phone, so the buttons under it do not jump. */
+  min-block-size: 56px;
 }
 
 .arrow,

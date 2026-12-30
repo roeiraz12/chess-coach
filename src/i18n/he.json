@@ -206,6 +206,8 @@
   "queue.paused": "נעצר · {done} מתוך {total} · {pct}%",
   "queue.stop": "עצור",
   "queue.resume": "המשך",
+  "queue.trouble": "הניתוח לא רץ · {done} מתוך {total}",
+  "queue.retry": "נסה שוב",
   "library.accuracy": "דיוק {value}",
   "library.sort": "מיון",
   "library.sort.date": "חדש קודם",

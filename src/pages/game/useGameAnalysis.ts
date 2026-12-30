@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type {
   AnalysisProfile,
@@ -38,39 +38,67 @@ export interface GameAnalysisState {
  * The open game goes to the top of the analysis queue (spec 8.6): the chosen level, then Fast.
  * The queue runner does the work; this hook only asks and watches. The saved record is read
  * live, so the board updates after every position.
+ * `level` is undefined until the settings are read: nothing is asked for before that, or every
+ * game would also be analysed at a level nobody chose.
  */
-export function useGameAnalysis(game: Game, level: AnalysisProfile): GameAnalysisState {
+export function useGameAnalysis(game: Game, level: AnalysisProfile | undefined): GameAnalysisState {
   const unsupported = game.variant !== 'standard';
   const queue = useSyncExternalStore(queueStore.subscribe, queueStore.get);
 
-  useEffect(() => {
-    if (unsupported) return;
-    void enqueueOpened(game, level).then((priority) => queueRunner().poke(priority));
+  const [askFailed, setAskFailed] = useState(false); // the storage did not take the request
+  const ask = useCallback(
+    () => {
+      if (unsupported || !level) return;
+      enqueueOpened(game, level).then(
+        (priority) => {
+          setAskFailed(false);
+          queueRunner().poke(priority);
+        },
+        () => setAskFailed(true),
+      );
+    },
     // game.id, not game: the record object changes on every library update.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game.id, level, unsupported]);
+    [game.id, level, unsupported],
+  );
+  useEffect(ask, [ask]);
 
   const analyses = useLiveQuery(
     () => db.analyses.where('gameId').equals(game.id).toArray(),
     [game.id],
   );
-  const job = useLiveQuery(() => db.jobs.get(jobId(game.id, level)), [game.id, level]);
+  const job = useLiveQuery(
+    () => (level ? db.jobs.get(jobId(game.id, level)) : undefined),
+    [game.id, level],
+  );
 
   // The chosen level first, then the others: complete before partial, deeper before simpler.
   // The chosen level's rank is below any other (others go from 10 down to -2), so it is always
-  // first: a finished deeper level must not hide that the chosen one is done too.
+  // first: a finished deeper level must not hide that the chosen one is done too. Complete goes
+  // first there as well: an older engine version may have left another record at the same level.
   const rank = (a: { profile: AnalysisProfile; status: string }) =>
     a.profile === level
-      ? -100
+      ? a.status === 'complete'
+        ? -100
+        : -90
       : (a.status === 'complete' ? 0 : 10) - LEVEL_ORDER.indexOf(a.profile);
   const ordered = [...(analyses ?? [])].sort((a, b) => rank(a) - rank(b));
-  const complete = ordered[0]?.profile === level && ordered[0].status === 'complete';
+  const complete =
+    level !== undefined && ordered[0]?.profile === level && ordered[0].status === 'complete';
+
+  // The job says done but the analysis is not here (a transfer file loaded meanwhile): ask again.
+  // enqueueOpened checks the tables, so a list that is only a moment behind asks for nothing.
+  const lost = job?.status === 'done' && analyses !== undefined && !complete;
+  useEffect(() => {
+    if (lost) ask();
+  }, [lost, ask]);
 
   let run: RunState;
   if (unsupported) run = { kind: 'unsupported' };
+  else if (!level) run = { kind: 'running', progress: null };
   else if (complete) run = { kind: 'done' };
   else if (queue.paused) run = { kind: 'stopped' };
-  else if (job?.status === 'failed') run = { kind: 'failed' };
+  else if (job?.status === 'failed' || queue.trouble || askFailed) run = { kind: 'failed' };
   else if (queue.current?.gameId === game.id && queue.current.profile === level)
     run = { kind: 'running', progress: queue.current.progress };
   else run = { kind: 'running', progress: null };
@@ -84,9 +112,7 @@ export function useGameAnalysis(game: Game, level: AnalysisProfile): GameAnalysi
     stop: () => queueRunner().pause(),
     resume: () => {
       queueRunner().resume();
-      if (job?.status === 'failed') {
-        void enqueueOpened(game, level).then((priority) => queueRunner().poke(priority));
-      }
+      if (job?.status === 'failed' || askFailed) ask();
     },
   };
 }

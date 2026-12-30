@@ -6,18 +6,23 @@ import { t } from '../../i18n/t';
 import { Spinner } from './Spinner';
 import styles from './QueueBar.module.css';
 
-const HEIGHT = '44px';
+/** The button (48px, a full touch target) and the bar's border. */
+const HEIGHT = '49px';
 
 /** One line: spinner, "analysing in the background · 12 of 74 · 16%", and a stop / resume button. */
 export function QueueStatus({ className }: { className?: string }) {
-  const { counts, paused, pct } = useQueueProgress();
+  const { counts, paused, trouble, pct } = useQueueProgress();
   if (!counts) return null;
+  // Stopped wins: after a stop nothing is tried, so there is no trouble to tell of.
+  const still = paused || trouble;
+  const text = paused ? 'queue.paused' : trouble ? 'queue.trouble' : 'queue.running';
+  const action = paused ? 'queue.resume' : trouble ? 'queue.retry' : 'queue.stop';
   return (
     <div className={`${styles.status} ${className ?? ''}`}>
       <span className={styles.fill} style={{ inlineSize: `${pct}%` }} aria-hidden="true" />
-      <Spinner still={paused} />
+      <Spinner still={still} />
       <span className={styles.text}>
-        {t(paused ? 'queue.paused' : 'queue.running', {
+        {t(text, {
           done: counts.done,
           total: counts.total,
           pct,
@@ -26,9 +31,9 @@ export function QueueStatus({ className }: { className?: string }) {
       <button
         type="button"
         className={styles.action}
-        onClick={() => (paused ? queueRunner().resume() : queueRunner().pause())}
+        onClick={() => (still ? queueRunner().resume() : queueRunner().pause())}
       >
-        {t(paused ? 'queue.resume' : 'queue.stop')}
+        {t(action)}
       </button>
     </div>
   );

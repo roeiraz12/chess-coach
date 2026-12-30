@@ -157,6 +157,57 @@ describe('the daily review', () => {
     expect(q.fresh.map((m) => m.game.id)).toEqual(['g1']);
   });
 
+  it('a deleted game gives no exercises; restored, they come back', async () => {
+    const database = freshDb();
+    await seed(database);
+    const s = (await startSession(5, database, now))!;
+    expect(s.itemIds).toHaveLength(1);
+    await database.games.update('g1', { deletedAt: now.toISOString() });
+    expect(await todaysQueue(5, database, now)).toMatchObject({ due: [], fresh: [], items: 0 });
+    // Also not from the session that was already open.
+    expect(await startSession(5, database, now)).toBeNull();
+    expect(loadSession(now)).toBeNull();
+    await database.games.update('g1', { deletedAt: null });
+    expect((await startSession(5, database, now))!.itemIds).toEqual(s.itemIds);
+  });
+
+  it('a game deleted in the middle of a session: what was done stays, the rest is dropped', async () => {
+    const database = freshDb();
+    await seed(database);
+    const item = (id: string, sourceGameId: string) =>
+      ({
+        id,
+        sourceGameId,
+        srs: { due: '2026-12-20T00:00:00.000Z' },
+        history:
+          id === 'a' ? [{ at: now.toISOString(), result: 'correct' as const, hintsUsed: 0 }] : [],
+        deletedAt: null,
+      }) as unknown as TrainingItem;
+    await database.games.put(gameOf('g2', { deletedAt: now.toISOString() }));
+    await database.trainingItems.bulkAdd([item('a', 'g2'), item('b', 'g2'), item('c', 'g1')]);
+    const open = {
+      id: 's',
+      kind: 'daily' as const,
+      itemIds: ['a', 'b', 'c'],
+      currentIndex: 1,
+      results: { a: 'correct' as const },
+      startedAt: now.toISOString(),
+    };
+    saveSession(open);
+    expect(await startSession(5, database, now)).toMatchObject({
+      itemIds: ['a', 'c'],
+      currentIndex: 1,
+    });
+    // The one practised today still counts for the daily limit.
+    expect((await todaysQueue(5, database, now)).done).toBe(1);
+    // Nothing left ahead, and the day's limit is used: the finished session, for its summary.
+    saveSession({ ...open, itemIds: ['a', 'b'] });
+    expect(await startSession(1, database, now)).toMatchObject({
+      itemIds: ['a'],
+      finishedAt: now.toISOString(),
+    });
+  });
+
   it('reads no more games than it needs for the day', async () => {
     const database = freshDb();
     // Six games with one mistake each, all different; g6 was opened last.

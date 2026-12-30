@@ -95,6 +95,39 @@ async function newMistakes(
   return out;
 }
 
+/** The games of these items that are on this device (`here`), and those not deleted (`alive`). */
+async function gamesOf(items: TrainingItem[], database: ChessCoachDb) {
+  const ids = [...new Set(items.flatMap((i) => i.sourceGameId ?? []))];
+  const games = await database.games.where('id').anyOf(ids).toArray();
+  return {
+    here: new Set(games.map((g) => g.id)),
+    alive: new Set(games.filter((g) => g.deletedAt === null).map((g) => g.id)),
+  };
+}
+
+const from = (games: Set<string>) => (i: TrainingItem) =>
+  i.sourceGameId !== undefined && games.has(i.sourceGameId);
+
+/**
+ * The open session without the exercises still ahead whose game was deleted meanwhile; null if
+ * nothing of it is left, not even a result.
+ */
+async function withoutDeleted(
+  s: TrainingSession,
+  database: ChessCoachDb,
+  now: Date,
+): Promise<TrainingSession | null> {
+  const ahead = s.itemIds.slice(s.currentIndex);
+  const items = (await database.trainingItems.bulkGet(ahead)).filter((i) => i !== undefined);
+  const { here, alive } = await gamesOf(items, database);
+  const deleted = new Set(items.filter((i) => from(here)(i) && !from(alive)(i)).map((i) => i.id));
+  if (deleted.size === 0) return s;
+  const itemIds = s.itemIds.filter((id, i) => i < s.currentIndex || !deleted.has(id));
+  if (itemIds.length === 0) return null;
+  const finished = s.currentIndex >= itemIds.length;
+  return { ...s, itemIds, ...(finished && { finishedAt: now.toISOString() }) };
+}
+
 /**
  * How many are left for today, and which (due ones, then new mistakes); `done` = practised
  * today. Nothing is written.
@@ -112,11 +145,12 @@ export async function todaysQueue(
   items: number;
 }> {
   const all = (await database.trainingItems.toArray()).filter((i) => i.deletedAt === null);
-  // An item whose game is not on this device cannot be shown, so it takes no place today.
-  const gameIds = [...new Set(all.flatMap((i) => i.sourceGameId ?? []))];
-  const here = new Set(await database.games.where('id').anyOf(gameIds).primaryKeys());
-  const items = all.filter((i) => i.sourceGameId !== undefined && here.has(i.sourceGameId));
-  const done = practisedToday(items, now).length;
+  // An item whose game is not on this device cannot be shown, so it takes no place today. One
+  // from a game the user deleted is not offered (owner's decision), but if it was practised
+  // today it still counts for today. Restoring the game brings its items back.
+  const { here, alive } = await gamesOf(all, database);
+  const done = practisedToday(all.filter(from(here)), now).length;
+  const items = all.filter(from(alive));
   const left = Math.max(0, limit - done);
   const end = tomorrow(now).toISOString();
   const due = items
@@ -163,8 +197,12 @@ export async function startSession(
   database: ChessCoachDb = defaultDb,
   now: Date = new Date(),
 ): Promise<TrainingSession | null> {
-  const open = loadSession(now);
-  if (open && !open.finishedAt) return open;
+  let open = loadSession(now);
+  if (open && !open.finishedAt) {
+    open = await withoutDeleted(open, database, now);
+    saveSession(open);
+    if (open && !open.finishedAt) return open;
+  }
   const { due, fresh } = await todaysQueue(limit, database, now);
   // Nothing new: today's finished session (its summary), or nothing at all.
   if (due.length + fresh.length === 0) return open;

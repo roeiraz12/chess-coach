@@ -1,6 +1,14 @@
 import { makeUci } from 'chessops/util';
 import { positionOf } from '../game/position';
-import { balance, codeThreat, hangingPieces, mateInOne, passTurn, squareName } from './board';
+import {
+  balance,
+  codeThreat,
+  exposed,
+  hangingPieces,
+  mateInOne,
+  passTurn,
+  squareName,
+} from './board';
 
 const pos = (fen: string) => positionOf(fen)!;
 const sq = (s: string) =>
@@ -21,6 +29,31 @@ describe('board facts', () => {
     expect(
       hangingPieces(pos('4k3/5p2/4q3/8/3N4/8/8/4K3 w - - 0 1'), 'black').map(squareName),
     ).toEqual(['e6']);
+  });
+
+  it('plays the exchange out: counts attackers and defenders, lined-up pieces and pins', () => {
+    const on = (fen: string, square: string) => {
+      const e = exposed(pos(fen), sq(square));
+      return e && { from: squareName(e.from), gain: e.gain, why: e.why };
+    };
+    // Two rooks in line against one defender: a knight is won. With a second defender it is not.
+    expect(on('3r2k1/3r4/8/3N4/8/8/8/3R2K1 w - - 0 1', 'd5')).toEqual({
+      from: 'd7',
+      gain: 3,
+      why: 'outnumbered',
+    });
+    expect(on('3r2k1/3r4/8/3N4/8/4P3/3R4/3R2K1 w - - 0 1', 'd5')).toBeUndefined();
+    // A bishop for a defended knight is an even trade.
+    expect(on('4k3/8/5p2/4n3/8/8/1B6/4K3 w - - 0 1', 'e5')).toBeUndefined();
+    // The only defender is pinned to its king: the bishop is won after all.
+    expect(on('4k3/3n4/8/1B2b3/8/5N2/8/4K3 w - - 0 1', 'e5')).toEqual({
+      from: 'f3',
+      gain: 3,
+      why: 'outnumbered',
+    });
+    // The king takes an uncovered piece, never a covered one.
+    expect(on('8/8/8/3k4/4N3/8/8/4K3 w - - 0 1', 'e4')?.from).toBe('d5');
+    expect(on('8/8/8/3k4/4N3/3P4/8/4K3 w - - 0 1', 'e4')).toBeUndefined();
   });
 
   it('finds a mate in one, and passes the turn only when not in check', () => {

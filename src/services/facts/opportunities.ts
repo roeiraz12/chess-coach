@@ -8,7 +8,7 @@ import { makeUci, opposite, parseUci } from 'chessops/util';
 import type { Color, NormalMove, Role } from 'chessops/types';
 import type { Eval, Opportunity, TacticalTheme } from '../../model/types';
 import { OPPORTUNITY } from '../engine/config';
-import { after, balance, codeThreat, isHanging, type CodeThreat } from './board';
+import { after, balance, codeThreat, exposed, recaptureGain, type CodeThreat } from './board';
 import { tagsOfMove } from './tactics';
 
 /** What a line does to `side`'s material: the most it gains, when, and which piece it loses. */
@@ -29,7 +29,8 @@ export interface MaterialLine {
  * Plays `ucis` from `pos` (stopping at an illegal move) for at most `sideMoves` moves of `side`,
  * and measures `side`'s material against `baseline` at the points where `side` is to move
  * (after the opponent's reply), so a capture half-way through an exchange does not count.
- * A line that ends before the window is measured where it ends.
+ * A line that ends before the window is measured where it ends. If the last move played was a
+ * capture, taking back on that square is counted too: neither end may stop mid-exchange.
  */
 export function materialAlong(
   pos: Position,
@@ -43,8 +44,11 @@ export function materialAlong(
   let moves = 0;
   let lostValue = 0;
   let measuredLast = false;
-  const measure = () => {
-    const change = balance(p, side) - baseline;
+  /** What the side to move still wins back on the square of the last capture (p's last move). */
+  let takeBack = 0;
+  const measure = (settle: boolean) => {
+    const pending = settle ? (p.turn === side ? takeBack : -takeBack) : 0;
+    const change = balance(p, side) - baseline + pending;
     line.gain = Math.max(line.gain, change);
     if (change !== line.end) {
       line.end = change;
@@ -64,19 +68,22 @@ export function materialAlong(
       }
     }
     if (p.turn === side) moves++;
+    const total = balance(p, side);
     p = after(p, m);
+    takeBack = balance(p, side) !== total ? recaptureGain(p, m.to) : 0;
     if (p.isCheckmate()) {
       line.mated = p.turn === side;
       break;
     }
     measuredLast = p.turn === side;
     if (measuredLast) {
-      measure();
-      if (moves >= sideMoves) return line;
+      const last = moves >= sideMoves;
+      measure(last);
+      if (last) return line;
     }
   }
-  // The line ended with the opponent to move: what it got to still counts.
-  if (!measuredLast && !line.mated && p !== pos) measure();
+  // The line ended before the window: what it got to still counts.
+  if (!line.mated && p !== pos && (!measuredLast || takeBack > 0)) measure(true);
   return line;
 }
 
@@ -87,7 +94,7 @@ const matesIn = (ev: Eval | undefined, side: Color, moves: number) =>
   ev.value > 0 === (side === 'white') &&
   Math.abs(ev.value) <= moves;
 
-const TACTICS: TacticalTheme[] = ['fork', 'pin', 'skewer', 'discovered-attack', 'back-rank-mate'];
+const TACTICS: TacticalTheme[] = ['fork', 'skewer', 'discovered-attack', 'back-rank-mate'];
 
 export interface OpportunityInput {
   /** Before the user's move, the user to move. */
@@ -117,9 +124,11 @@ export function attackChance(
   const tags = tagsOfMove(i.before, best);
   let theme: TacticalTheme | 'hanging-capture' | undefined = TACTICS.find((t) => tags.includes(t));
   if (!theme && mate) theme = 'mate';
-  if (!theme && i.before.board.get(best.to) && isHanging(i.before, best.to)) {
-    theme = 'hanging-capture';
-  }
+  // A pin the move also happens to make does not come before simply taking a free piece.
+  const free = i.before.board.get(best.to) ? exposed(i.before, best.to) : undefined;
+  if (!theme && free && free.why !== 'outnumbered') theme = 'hanging-capture';
+  if (!theme && tags.includes('pin')) theme = 'pin';
+  if (!theme && free) theme = 'hanging-capture';
   if (!theme && tags.includes('mate-threat')) theme = 'mate-threat';
   return theme ? { theme, gain: line.gain, mate } : undefined;
 }

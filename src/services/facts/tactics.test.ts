@@ -15,6 +15,25 @@ describe('tactical tags of a move', () => {
     expect(tags('4k3/8/2n5/8/8/8/8/4KB2 w - - 0 1', 'f1b5')).toContain('pin');
   });
 
+  it('using a pin: landing where only a pinned pawn could take back', () => {
+    // The g7 pawn is held in front of the king by the bishop on e5.
+    expect(tags('7k/6p1/4Q3/4B3/8/8/8/6K1 w - - 0 1', 'e6h6')).toContain('pin');
+    // The rook on e7 is held too, but it can still take on its own line.
+    expect(tags('4k3/4r3/8/8/8/8/3N4/4RK2 w - - 0 1', 'd2e4')).not.toContain('pin');
+  });
+
+  it('not a pin: a pawn in front, a rook behind that is covered, or a bishop simply lost', () => {
+    // Everyday moves: Bf4 looks at the c7 pawn (the queen behind it), Bc4 at f7 (the knight).
+    const before = 'rnbqkb1r/ppp1pppp/5n2/3p4/3P4/2N5/PPP1PPPP/R1BQKBNR w KQkq - 0 3';
+    expect(tags(before, 'c1f4')).not.toContain('pin');
+    const pirc = 'rnbqk1nr/ppp1ppbp/3p2p1/8/3PP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4';
+    expect(tags(pirc, 'f1c4')).not.toContain('pin');
+    // The queen looks at the knight on d5 and the rook on d8, which the king covers.
+    expect(tags('3rk3/8/8/3n4/8/8/8/3QK3 w - - 0 1', 'd1d2')).not.toContain('pin');
+    // Bb5 "pins" the knight, but the a6 pawn takes the bishop.
+    expect(tags('4k3/8/p1n5/8/8/8/8/4KB2 w - - 0 1', 'f1b5')).not.toContain('pin');
+  });
+
   it('a rook checking the king with the queen behind is a skewer', () => {
     expect(tags('4q3/8/8/4k3/8/8/8/R5K1 w - - 0 1', 'a1e1')).toContain('skewer');
   });
@@ -35,6 +54,11 @@ describe('tactical tags of a move', () => {
     // The black pawn on d6 takes on c5 and e5.
     expect(tags('4k3/8/3p4/8/4N3/8/8/4K3 w - - 0 1', 'e4c5')).toContain('hanging-piece');
     expect(tags('4k3/8/3p4/8/4N3/8/8/4K3 w - - 0 1', 'e4g5')).not.toContain('hanging-piece');
+  });
+
+  it('a piece traded evenly is not left hanging', () => {
+    const ruy = 'r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4';
+    expect(tags(ruy, 'b5c6')).not.toContain('hanging-piece');
   });
 });
 

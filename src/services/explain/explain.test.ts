@@ -55,8 +55,8 @@ describe('the explanation card (templates, offline)', () => {
       chess960: false,
     });
     const why = text(fields, 'why')!;
-    expect(why[0]).toBe('הפרש ב-c5 נשאר בלי הגנה.');
-    expect(why[1]).toMatch(/היריב לוקח אותו: 1\. dxc5/);
+    expect(why[0]).toBe('הפרש ב-c5 בלי הגנה.');
+    expect(why[1]).toMatch(/^היריב לוקח: 1\. dxc5/);
     expect(why[2]).toBe('הפסדת 3 נקודות חומר.');
     expect(text(fields, 'best')).toEqual(['Ng5 (+2.5)']);
     expect(text(fields, 'principle')).toEqual(['לפני כל מסע: האם כל הכלים שלי מוגנים?']);
@@ -96,5 +96,107 @@ describe('the explanation card (templates, offline)', () => {
     const why = text(fields, 'why')!.join(' ');
     expect(why).not.toMatch(/מלכה/);
     expect(why).toMatch(/הפסדת נקודת חומר אחת/);
+  });
+
+  /** The card for `uci` played from `fen`, with the engine's line after it. */
+  const card = (
+    fen: string,
+    uci: string,
+    after: PositionEval,
+    before: PositionEval = evalAt(0, null, []),
+  ) => {
+    const node = root(fen);
+    const [played] = playLine(node, [uci], false, 't');
+    return explain({
+      before: node,
+      played: played!,
+      evalBefore: before,
+      evalAfter: after,
+      move: move({}),
+      notation: 'san',
+      chess960: false,
+    });
+  };
+
+  it('a covered piece is not called undefended, and what the move took is counted', () => {
+    // 1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6 4.d3 Bc5 5.O-O d6 6.Bg5 h6 7.Bh4 g5 8.Nxg5 hxg5 9.Bxg5
+    const why = text(
+      card(
+        'r1bqk2r/ppp2p2/2np1n1p/2b1p1p1/2B1P2B/3P1N2/PPP2PPP/RN1Q1RK1 w kq - 0 8',
+        'f3g5',
+        evalAt(-80, 'h6g5', ['h6g5', 'h4g5', 'h8g8']),
+      ),
+      'why',
+    )!;
+    expect(why[0]).toBe('הרגלי ב-h6 תוקף את הפרש ב-g5, ושווה פחות.');
+    expect(why[1]).toMatch(/hxg5$/);
+    expect(why[2]).toBe('הפסדת נקודת חומר אחת.');
+  });
+
+  it('two attackers against one defender: not enough cover', () => {
+    const why = text(
+      card(
+        '3r2k1/3r4/8/8/8/2N5/8/3R2K1 w - - 0 1',
+        'c3d5',
+        evalAt(-400, 'd7d5', ['d7d5', 'd1d5', 'd8d5']),
+      ),
+      'why',
+    )!;
+    expect(why[0]).toBe('אין מספיק הגנה על הפרש ב-d5.');
+  });
+
+  it('says nothing about a piece after an even trade', () => {
+    const why = text(
+      card(
+        'r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4',
+        'b5c6',
+        evalAt(-20, 'd7c6', ['d7c6', 'e1g1']),
+      ),
+      'why',
+    )!;
+    expect(why[0]).toBe('אין הפסד חומר מיידי, אבל העמדה נחלשת.');
+  });
+
+  it('Hebrew that fits the queen, and a single move', () => {
+    const queen = text(
+      card('4k3/8/3p4/8/8/2Q5/8/4K3 w - - 0 1', 'c3c5', evalAt(-900, 'd6c5', ['d6c5'])),
+      'why',
+    )!;
+    expect(queen[0]).toBe('המלכה ב-c5 בלי הגנה.');
+    expect(queen[1]).toMatch(/^היריב לוקח: /);
+    // The knight was hanging already; the king move leaves it there.
+    const knight = text(
+      card('4k3/8/3p4/2N5/8/8/8/4K3 w - - 0 1', 'e1e2', evalAt(-300, 'd6c5', ['d6c5'])),
+      'why',
+    )!;
+    expect(knight[0]).toBe('מפסיד פרש תוך מסע אחד.');
+  });
+
+  it('says that the move is stalemate', () => {
+    const fields = card('7k/8/6K1/8/8/8/8/5Q2 w - - 0 1', 'f1f7', evalAt(0, null, []));
+    expect(text(fields, 'why')).toEqual(['פט: ליריב אין מסע חוקי, והמשחק נגמר בתיקו.']);
+    expect(text(fields, 'principle')).toEqual(['כשמנצחים: להשאיר ליריב מסע חוקי.']);
+  });
+
+  it('names a capture as the idea only when it wins something', () => {
+    const quiet = evalAt(0, 'e1e2', ['e1e2']);
+    // Nxd6 wins the rook the c7 pawn covers; Rxd8+ only trades rooks.
+    const wins = evalAt(300, 'e4d6', ['e4d6', 'c7d6']);
+    expect(text(card('4k3/2p5/3r4/8/4N3/8/8/4K3 w - - 0 1', 'e1e2', quiet, wins), 'idea')).toEqual([
+      'לזכות בצריח ב-d6.',
+    ]);
+    const trades = evalAt(0, 'd1d8', ['d1d8', 'e8d8']);
+    expect(
+      text(card('3rk3/8/8/8/8/8/8/3RK3 w - - 0 1', 'e1e2', quiet, trades), 'idea'),
+    ).toBeUndefined();
+  });
+
+  it("leaves out an engine threat that only improves the opponent's position", () => {
+    const threat = (value: number) =>
+      evalAt(0, 'e1e2', ['e1e2'], { threat: { uci: 'e8e7', eval: { kind: 'cp', value } } });
+    const fen = '4k3/pppp4/8/8/8/8/PPPP4/4K3 w - - 0 1';
+    const after = evalAt(-200, 'e8e7', ['e8e7']);
+    expect(text(card(fen, 'e1d1', after, threat(-60)), 'threat')).toBeUndefined();
+    expect(text(card(fen, 'e1d1', after, threat(-400)), 'threat')).toEqual(['Ke7']);
   });
 });

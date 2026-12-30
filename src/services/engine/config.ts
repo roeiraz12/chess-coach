@@ -48,8 +48,9 @@ export const SEARCH_TIMEOUT_MS = 120_000;
  * 9: at most 5 good moments, the ones whose win% changed best.
  * 10: A4.1 facts per move of the user's: tactical tags, opportunities, opening principles,
  *     game phase (the engine's threat on mistakes only in new analyses: it needs the engine).
+ * 11: what can be taken is judged by legal captures and exchanges played out; pins that matter.
  */
-export const ALGORITHM_VERSION = 10;
+export const ALGORITHM_VERSION = 11;
 
 /**
  * Game summary thresholds (spec 6.5, 20; owner's choices for A3.2).

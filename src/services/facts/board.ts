@@ -7,7 +7,7 @@
 import { attacks } from 'chessops/attacks';
 import { Chess, type Position } from 'chessops/chess';
 import { SquareSet } from 'chessops/squareSet';
-import { makeSquare, opposite, parseUci } from 'chessops/util';
+import { makeSquare, opposite } from 'chessops/util';
 import type { Color, Move, NormalMove, Role, Square } from 'chessops/types';
 
 /** The usual piece values in pawns. The king has none: it is never traded. */
@@ -238,13 +238,6 @@ export function codeThreat(pos: Position): CodeThreat | undefined {
     if (targets.length >= 2) return { kind: 'fork-in-one', move: m, targets };
   }
   return undefined;
-}
-
-/** "e2e4" → a move, if it is legal here. */
-export function moveOf(pos: Position, uci: string): NormalMove | undefined {
-  const m = parseUci(uci);
-  if (!m || !('from' in m) || !pos.isLegal(m)) return undefined;
-  return m;
 }
 
 export const squareName = makeSquare;

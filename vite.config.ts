@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { execSync } from 'node:child_process';
@@ -22,12 +22,26 @@ const isolationHeaders = {
   'Cross-Origin-Embedder-Policy': 'require-corp',
 };
 
+/** `vite preview` sends the isolation headers where public/_headers does, and nowhere else. */
+const previewHeaders: Plugin = {
+  name: 'preview-headers',
+  configurePreviewServer(server) {
+    server.middlewares.use((req, res, next) => {
+      if (/^\/(lab\/mt|engine)\//.test(req.url ?? '')) {
+        for (const [name, value] of Object.entries(isolationHeaders)) res.setHeader(name, value);
+      }
+      next();
+    });
+  },
+};
+
 // Shell is precached so the app opens offline.
 // Engine files are big, so they are cached at runtime (on first use), not precached.
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(appVersion()) },
   plugins: [
     react(),
+    previewHeaders,
     VitePWA({
       // A new version waits; src/appUpdate.ts decides when it takes over.
       registerType: 'prompt',
@@ -76,10 +90,10 @@ export default defineConfig({
       },
     }),
   ],
-  // Locally, every page is isolated so the multi-thread builds can be tried on this computer.
-  // In production only /lab/mt/* is (public/_headers).
+  // In dev every page is isolated, so the multi-thread builds can be tried on this computer.
+  // The preview (and e2e on it) isolates only what the site does.
   server: { headers: isolationHeaders },
-  preview: { headers: isolationHeaders },
+  preview: { headers: {} }, // without this it takes the dev server's headers
   test: {
     globals: true,
     environment: 'jsdom',

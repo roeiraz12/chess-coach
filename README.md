@@ -3,7 +3,7 @@
 אפליקציית PWA לניתוח ואימון שחמט אישי: ייבוא משחקים מ-Chess.com, ניתוח עם Stockfish בדפדפן,
 הסבר הטעויות, תרגול בחזרה מרווחת, ופרופיל של חוזקות וחולשות. בעברית, מימין לשמאל, קודם כול לטלפון.
 
-**סטטוס:** שלב A0 — תשתית וניסויים. עוד אין מסכים.
+**סטטוס:** שלבים A0–A5 בנויים (ייבוא, ניתוח, הסברים, חזרה יומית, משחק מול בוט). ההתקדמות: `IMPLEMENTATION_PLAN.md`.
 
 **האתר:** https://chess-coach-1hy.pages.dev (כל push ל-`main` נפרס אוטומטית).
 
@@ -26,7 +26,7 @@ npm run e2e        # בדיקות דפדפן (פעם ראשונה: npx playwrigh
 - React + TypeScript + Vite, ‏PWA עם vite-plugin-pwa.
 - לוח: chessground; חוקים, FEN ו-PGN: chessops (של Lichess).
 - מנוע: Stockfish 19 ב-WebAssembly (חבילת `stockfish`), ב-Web Worker.
-- הנתונים יישמרו במכשיר (IndexedDB, משלב A1). סנכרון אופציונלי בשלב A7.
+- הנתונים נשמרים במכשיר (IndexedDB). סנכרון אופציונלי בשלב A7.
 - החלטות: `docs/adr/`. מודל הנתונים: `src/model/types.ts`. התקדמות: `IMPLEMENTATION_PLAN.md`.
 
 ## רישיון

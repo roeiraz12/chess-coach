@@ -31,4 +31,14 @@ describe('scheduling training items (FSRS, days only)', () => {
     expect(s).toMatchObject({ reps: 0, state: 'new', due: tomorrow(now).toISOString() });
     expect(new Date(s.due).getHours()).toBe(0);
   });
+
+  it('a miss comes back tomorrow also after good finds', () => {
+    let s = newSrs(now);
+    let at = now;
+    for (let i = 0; i < 4; i++) {
+      s = schedule(s, 'correct', at);
+      at = new Date(s.due);
+      expect(daysUntil(schedule(s, 'wrong', at).due, at)).toBe(1);
+    }
+  });
 });

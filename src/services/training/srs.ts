@@ -58,6 +58,8 @@ function fromCard(c: Card): SrsState {
   };
 }
 
+const DAY_MS = 86_400_000;
+
 /** Start of the next local day. */
 export function tomorrow(now: Date): Date {
   const d = new Date(now);
@@ -71,5 +73,11 @@ export function tomorrow(now: Date): Date {
  */
 export function schedule(s: SrsState, result: ReviewResult, now: Date): SrsState {
   if (result === 'skipped') return { ...s, due: tomorrow(now).toISOString() };
-  return fromCard(scheduler.next(toCard(s), now, GRADE[result]).card);
+  const next = scheduler.next(toCard(s), now, GRADE[result]).card;
+  if (result === 'wrong') {
+    // Always tomorrow, as the app promises: after a few good finds FSRS would wait 2–5 days.
+    next.scheduled_days = 1;
+    next.due = new Date(now.getTime() + DAY_MS);
+  }
+  return fromCard(next);
 }

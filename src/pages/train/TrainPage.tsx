@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
@@ -36,6 +36,9 @@ import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
 import styles from './TrainPage.module.css';
 
+/** "Skip" sits where the last exercise's button was: a double tap must not skip two. */
+const SKIP_GUARD_MS = 600;
+
 /**
  * Today's exercises as one session (spec 4.4, A4.3, lessons 24–25): "exercise N", one at a
  * time, with skip / next in the header and the same exercise as the game screen (A4.2).
@@ -46,6 +49,8 @@ export function TrainPage() {
   const limit = profile?.settings.dailyLimit ?? DEFAULT_DAILY_LIMIT;
   // undefined = still building; null = nothing for today.
   const [session, setSession] = useState<TrainingSession | null | undefined>(undefined);
+
+  const movedOn = useRef(-Infinity);
 
   useEffect(() => {
     if (!profile) return;
@@ -88,8 +93,13 @@ export function TrainPage() {
       last={last}
       answered={session.results[itemId] !== undefined}
       onResult={(result) => update(withResult(session, itemId, result))}
-      onNext={() => update(advance(session))}
+      onNext={() => {
+        movedOn.current = performance.now();
+        update(advance(session));
+      }}
       onSkip={() => {
+        if (performance.now() - movedOn.current < SKIP_GUARD_MS) return;
+        movedOn.current = performance.now();
         void skipItem(itemId);
         update(advance(withResult(session, itemId, 'skipped')));
       }}

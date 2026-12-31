@@ -32,4 +32,9 @@ describe('app shell', () => {
     renderAt('/more');
     expect(screen.getByRole('link', { name: /ניסויים/ })).toHaveAttribute('href', '/lab');
   });
+
+  it('an address the app does not have opens the home page', () => {
+    renderAt('/no/such/page');
+    expect(screen.getByRole('link', { name: /בית/ })).toHaveAttribute('aria-current', 'page');
+  });
 });

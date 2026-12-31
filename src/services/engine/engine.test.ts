@@ -151,6 +151,20 @@ describe('EngineService', () => {
     await vi.waitFor(() => expect(log).toContain('go nodes 1'));
     controller.abort();
     await expect(search).rejects.toSatisfy(isAbort);
+    // The engine is told too: otherwise it works to the end, and the next request waits.
+    expect(log.at(-1)).toBe('stop');
+  });
+
+  it('does not start a search that was aborted while the engine got ready', async () => {
+    const log: string[] = [];
+    const service = new EngineService(() => fakeEngine(log));
+    const controller = new AbortController();
+    const search = service.analyse(START, { nodes: 1, signal: controller.signal });
+    controller.abort();
+    await expect(search).rejects.toSatisfy(isAbort);
+    await service.analyse(AFTER_E4, { nodes: 2 });
+    expect(log.filter((l) => l.startsWith('go'))).toEqual(['go nodes 2']);
+    expect(log).not.toContain('(terminated)');
   });
 });
 

@@ -15,6 +15,7 @@ import { db as defaultDb, type ChessCoachDb } from '../../db/db';
 import { requestPersistentStorage } from '../../db/persist';
 import type { AnalysisJob, Game, GameAnalysis, TrainingItem } from '../../model/types';
 import { jobId } from '../analysis/queue';
+import { localDay } from '../library/months';
 
 export const TRANSFER_FORMAT = 'chess-coach-transfer';
 export const TRANSFER_VERSION = 1;
@@ -65,8 +66,7 @@ export async function exportTransfer(
 }
 
 /** "chess-coach-2026-12-15.json" */
-export const transferFileName = (now = new Date()) =>
-  `chess-coach-${now.toISOString().slice(0, 10)}.json`;
+export const transferFileName = (now = new Date()) => `chess-coach-${localDay(now)}.json`;
 
 /** Better = complete over partial, then further along. Equal is not better: keep what is here. */
 function better(incoming: GameAnalysis, local: GameAnalysis): boolean {
@@ -92,6 +92,29 @@ function parseFile(text: string): TransferFile {
   return { ...file, analyses: Array.isArray(file.analyses) ? file.analyses : [] } as TransferFile;
 }
 
+const isText = (...values: unknown[]) => values.every((v) => typeof v === 'string');
+
+/** A damaged file must not put in the library what the screens cannot draw. */
+const isGame = (g: Game | null) =>
+  !!g &&
+  isText(g.id, g.pgnHash, g.pgnOriginal, g.white, g.black, g.result, g.speed) &&
+  isText(g.createdAt, g.updatedAt) &&
+  !!g.id &&
+  !!g.pgnHash &&
+  !!g.pgnOriginal &&
+  (g.date === null || !Number.isNaN(Date.parse(g.date))) &&
+  Array.isArray(g.tags) &&
+  Object.values(g.accuracy ?? {}).every((v) => typeof v === 'number');
+
+const isAnalysis = (a: GameAnalysis | null) =>
+  !!a &&
+  isText(a.id, a.gameId, a.updatedAt) &&
+  Array.isArray(a.positions) &&
+  Array.isArray(a.moves);
+
+const isItem = (t: TrainingItem | null) =>
+  !!t && isText(t.id, t.updatedAt, t.srs?.due) && Array.isArray(t.history);
+
 export async function loadTransfer(
   text: string,
   database: ChessCoachDb = defaultDb,
@@ -108,7 +131,7 @@ export async function loadTransfer(
   const tables = [database.games, database.analyses, database.jobs, database.trainingItems];
   await database.transaction('rw', tables, async () => {
     // Games: a game already here (by id or PGN hash, even if deleted here) is not added.
-    const valid = file.games.filter((g) => g?.id && g.pgnOriginal && g.pgnHash && !g.deletedAt);
+    const valid = file.games.filter((g) => isGame(g) && !g.deletedAt);
     const known = new Set(
       await database.games
         .bulkGet(valid.map((g) => g.id))
@@ -142,9 +165,7 @@ export async function loadTransfer(
       ),
     );
     const fromFile = new Map(valid.map((g) => [g.id, g]));
-    const incoming = file.analyses.filter(
-      (a) => a?.id && here.has(a.gameId) && Array.isArray(a.positions),
-    );
+    const incoming = file.analyses.filter((a) => isAnalysis(a) && here.has(a.gameId));
     const local = await database.analyses.bulkGet(incoming.map((a) => a.id));
     const put: GameAnalysis[] = [];
     incoming.forEach((a, i) => {
@@ -214,7 +235,7 @@ export async function loadTransfer(
     // Training items: new ones are added; the same item gets the results it is missing, and the
     // schedule of whichever side practised it last. Older files also hold items whose game is
     // not in the file: without the game here they cannot be shown, so they stay out.
-    const wanted = (file.trainingItems ?? []).filter((t) => t?.id && Array.isArray(t.history));
+    const wanted = (Array.isArray(file.trainingItems) ? file.trainingItems : []).filter(isItem);
     const games = await database.games.bulkGet(wanted.map((t) => t.sourceGameId ?? ''));
     const items = wanted.filter((_, i) => games[i] && !games[i].deletedAt);
     const mine = await database.trainingItems.bulkGet(items.map((t) => t.id));

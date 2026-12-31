@@ -171,7 +171,8 @@ export async function importGames(
     }
 
     const moves = mainline(p.tree);
-    if (!excluded && moves.length < SHORT_GAME_PLIES) excluded = 'too-short';
+    // The first node is the starting position, not a move.
+    if (!excluded && moves.length - 1 < SHORT_GAME_PLIES) excluded = 'too-short';
 
     const pgnHash = await sha256Hex(
       normalizedGameKey(

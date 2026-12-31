@@ -92,7 +92,12 @@ export function AboutPage() {
       </ul>
       <p className={pageStyles.muted}>
         {t('about.engineFiles')}{' '}
-        <a href="/engine/sf-19.0.1/COPYING.txt" target="_blank" rel="noreferrer">
+        <a
+          className={styles.fileLink}
+          href="/engine/sf-19.0.1/COPYING.txt"
+          target="_blank"
+          rel="noreferrer"
+        >
           COPYING.txt
         </a>
       </p>

@@ -119,7 +119,7 @@ export class EngineService {
         const i = this.queue.indexOf(request);
         if (i >= 0) this.queue.splice(i, 1);
         // Also when the search is on: whoever asked goes on at once, and does not wait for the
-        // engine to finish (or for the timeout, if it is stuck). The answer is thrown away.
+        // engine to stop (or for the timeout, if it is stuck). The answer is thrown away.
         reject(new AbortError());
       });
       this.queue.push(request);
@@ -159,7 +159,7 @@ export class EngineService {
       const r = await withTimeout(
         (async () => {
           await client.newGame();
-          return client.analyse(request.fen, request.nodes, request.multiPv);
+          return client.analyse(request.fen, request.nodes, request.multiPv, request.signal);
         })(),
         this.timeoutMs,
       );

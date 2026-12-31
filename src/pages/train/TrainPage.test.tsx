@@ -169,6 +169,21 @@ describe('the daily review', () => {
     );
   });
 
+  it('a double tap on "skip" skips one exercise, not two', async () => {
+    await seedScholar();
+    const first = renderAt('/train');
+    await screen.findByRole('button', { name: 'דלג' });
+    first.unmount();
+    localStorage.clear();
+    const [item] = await db.trainingItems.toArray();
+    await db.trainingItems.add({ ...item!, id: 'second' });
+    renderAt('/train');
+    expect(await screen.findByText('1 מתוך 2')).toBeInTheDocument();
+    await userEvent.dblClick(screen.getByRole('button', { name: 'דלג' }));
+    expect(await screen.findByText('2 מתוך 2')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'דלג' })).toBeInTheDocument();
+  });
+
   it('says so when there is nothing for today', async () => {
     await db.games.clear();
     await db.trainingItems.clear();

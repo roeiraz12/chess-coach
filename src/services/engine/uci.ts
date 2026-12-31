@@ -204,11 +204,21 @@ export class UciClient {
     await this.isReady();
   }
 
-  async analyse(fen: string, nodes: number, multipv = 1): Promise<AnalyseResult> {
+  /**
+   * `signal` ends the search early ("stop"): the engine then answers with what it has so far, so
+   * the result of an aborted search must be thrown away.
+   */
+  async analyse(
+    fen: string,
+    nodes: number,
+    multipv = 1,
+    signal?: AbortSignal,
+  ): Promise<AnalyseResult> {
     if (multipv !== this.multipv) {
       await this.setOption('MultiPV', multipv);
       this.multipv = multipv;
     }
+    if (signal?.aborted) return { bestmove: '(none)', lines: [], wallMs: 0 };
     const latest = new Map<number, InfoLine>();
     const onInfo = (line: string) => {
       const info = parseInfo(line);
@@ -219,7 +229,9 @@ export class UciClient {
     const start = performance.now();
     this.send(`position fen ${fen}`);
     this.send(`go nodes ${nodes}`);
-    const bestLine = await done;
+    const stop = () => this.send('stop');
+    signal?.addEventListener('abort', stop);
+    const bestLine = await done.finally(() => signal?.removeEventListener('abort', stop));
     const wallMs = performance.now() - start;
     this.listeners.delete(onInfo);
     return {

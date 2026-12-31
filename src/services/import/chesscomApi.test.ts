@@ -95,4 +95,20 @@ describe('fetchLatestGames', () => {
       }),
     ).rejects.toEqual(new ChesscomError('no-games'));
   });
+
+  it('asks again when one month fails, and gives up only when it keeps failing', async () => {
+    const good = fakeFetch([]);
+    let failures = 1;
+    const flaky = (async (input: RequestInfo | URL) =>
+      String(input).endsWith('2026/11') && failures-- > 0
+        ? new Response('', { status: 503 })
+        : good(input)) as typeof fetch;
+    const options = { count: 10, speeds: [], skipVariants: true, retryMs: [0, 0] };
+    const text = await fetchLatestGames('me', { ...options, fetchImpl: flaky });
+    expect(ids(text)).toEqual(['dec-rapid', 'dec-blitz', 'nov-b', 'nov-a']);
+    failures = 3;
+    await expect(fetchLatestGames('me', { ...options, fetchImpl: flaky })).rejects.toEqual(
+      new ChesscomError('network'),
+    );
+  });
 });

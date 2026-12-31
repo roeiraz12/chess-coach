@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { memo, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, liveGames } from '../../db/db';
@@ -6,7 +6,7 @@ import { analysedGameIds, queueStore } from '../../services/analysis/queue';
 import { ChessToken } from '../../components/ChessToken';
 import { useLockPageScroll } from '../../components/useLockPageScroll';
 import { exportPgn } from '../../services/library/exportPgn';
-import { monthLabel } from '../../services/library/months';
+import { monthLabel, monthOf } from '../../services/library/months';
 import {
   activeFilterCount,
   filterGames,
@@ -190,7 +190,7 @@ function FilterSheet({
   useLockPageScroll();
   const set = (change: Partial<LibraryFilters>) => onChange({ ...f, ...change });
   const speeds = SPEEDS.filter((sp) => games.some((g) => g.speed === sp));
-  const months = [...new Set(games.flatMap((g) => (g.date ? [g.date.slice(0, 7)] : [])))]
+  const months = [...new Set(games.flatMap((g) => (g.date ? [monthOf(g.date)] : [])))]
     .sort()
     .reverse();
   const month = f.from && f.from === f.to ? f.from : '';
@@ -317,8 +317,9 @@ function accuracyText(game: Game): string | undefined {
  * A game in the library. An analysed game's row has its own background and shows the user's
  * accuracy; while the engine works on a game, that background fills the row with the progress
  * (owner's choice, A3). `progress`: undefined = not being analysed now, null = just started.
+ * memo: every analysed position draws the page again, and only the running game's row changes.
  */
-function GameRow({
+const GameRow = memo(function GameRow({
   game,
   analysed,
   progress,
@@ -422,4 +423,4 @@ function GameRow({
       )}
     </li>
   );
-}
+});

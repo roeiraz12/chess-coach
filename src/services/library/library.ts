@@ -1,5 +1,5 @@
 import type { Color, Game, Speed } from '../../model/types';
-import { monthRange, type Month } from './months';
+import { localDay, monthOf, type Month } from './months';
 
 export type Outcome = 'win' | 'loss' | 'draw';
 /** Newest first, or by the user's accuracy in the game, high to low or low to high (A3). */
@@ -68,14 +68,6 @@ export function userAccuracy(game: Pick<Game, 'accuracy' | 'userColor'>): number
  */
 export function filterGames(games: Game[], f: LibraryFilters): Game[] {
   const q = f.query.trim().toLowerCase();
-  // Each end on its own: monthRange(from, to) lists the months.
-  const range =
-    f.from || f.to
-      ? {
-          dateFrom: f.from ? monthRange(f.from, f.from).dateFrom! : '',
-          dateTo: f.to ? monthRange(f.to, f.to).dateTo! : '\uffff',
-        }
-      : null;
   return games
     .filter((g) => {
       if (q) {
@@ -85,8 +77,10 @@ export function filterGames(games: Game[], f: LibraryFilters): Game[] {
       if (f.color !== 'all' && g.userColor !== f.color) return false;
       if (f.outcome !== 'all' && outcomeOf(g) !== f.outcome) return false;
       if (f.speeds.length > 0 && !f.speeds.includes(g.speed)) return false;
-      if (range) {
-        if (!g.date || g.date < range.dateFrom || g.date > range.dateTo) return false;
+      if (f.from || f.to) {
+        if (!g.date) return false;
+        const month = monthOf(g.date);
+        if ((f.from && month < f.from) || (f.to && month > f.to)) return false;
       }
       return true;
     })
@@ -106,7 +100,7 @@ export function filterGames(games: Game[], f: LibraryFilters): Game[] {
 
 /** A file name without characters phones and Windows refuse. */
 export function pgnFileName(game: Pick<Game, 'white' | 'black' | 'date'>): string {
-  const day = game.date ? game.date.slice(0, 10) : 'undated';
+  const day = game.date ? localDay(game.date) : 'undated';
   const raw = `${game.white || 'white'}-${game.black || 'black'}-${day}`;
   return `${raw.replace(/[^\w.-]+/g, '_')}.pgn`;
 }

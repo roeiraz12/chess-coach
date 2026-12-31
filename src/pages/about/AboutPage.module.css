@@ -60,3 +60,11 @@
   direction: ltr;
   text-align: end;
 }
+
+/* The licence file: a line of text, but as tall as any other target. */
+.fileLink {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--touch-target);
+  color: var(--color-primary);
+}

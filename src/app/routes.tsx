@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { Route, Routes } from 'react-router';
+import { Navigate, Route, Routes } from 'react-router';
 import { AppShell } from './AppShell';
 import { StagePage } from '../pages/StagePage';
 import { MorePage } from '../pages/MorePage';
@@ -57,7 +57,8 @@ export function AppRoutes() {
         <Route path="lab/mt/engine" element={lazyPage(<EngineBench />)} />
         <Route path="lab/board" element={lazyPage(<BoardRtlLab />)} />
         <Route path="lab/bots" element={lazyPage(<BotMatchLab />)} />
-        <Route path="*" element={<StagePage title="nav.home" stage="A6" />} />
+        {/* An address the app does not have (an old link): home. */}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
   );

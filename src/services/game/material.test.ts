@@ -14,4 +14,11 @@ describe('taken pieces and the material lead', () => {
     expect(m.taken.black).toMatchObject({ pawn: 1 });
     expect(m.diff).toBe(4);
   });
+
+  it('a promoted pawn was not taken', () => {
+    // White has two queens and seven pawns, Black everything but a pawn.
+    const m = materialOf('rnbqkbnr/1ppppppp/8/8/8/8/1PPPPPPP/RNBQKBNQ w - - 0 9')!;
+    expect(m.taken.black).toMatchObject({ pawn: 0, queen: 0, rook: 1 });
+    expect(m.taken.white).toMatchObject({ pawn: 1 });
+  });
 });

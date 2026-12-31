@@ -1,14 +1,16 @@
 import { useEffect } from 'react';
-import { Outlet } from 'react-router';
+import { Outlet, useLocation } from 'react-router';
 import { queueRunner } from '../services/analysis/queue';
 import { regradeOld } from '../services/analysis/regrade';
 import { reloadOnReset } from '../services/storage/clearAll';
 import { BottomNav } from './BottomNav';
+import { ErrorBoundary } from '../components/ErrorBoundary/ErrorBoundary';
 import { QueueBar } from '../components/QueueBar/QueueBar';
 import styles from './AppShell.module.css';
 
 /** The frame around every page: page content on top, bottom navigation below. */
 export function AppShell() {
+  const { pathname } = useLocation();
   // The analysis queue runs while the app is open (spec 8.6). Not where there is no Worker (tests).
   useEffect(() => {
     if (typeof Worker === 'undefined') return;
@@ -23,7 +25,9 @@ export function AppShell() {
   return (
     <div className={styles.shell}>
       <main className={styles.main}>
-        <Outlet />
+        <ErrorBoundary path={pathname}>
+          <Outlet />
+        </ErrorBoundary>
       </main>
       <QueueBar />
       <BottomNav />

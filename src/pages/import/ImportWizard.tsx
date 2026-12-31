@@ -117,7 +117,9 @@ function Wizard({ profile }: { profile: LocalProfile }) {
 
   async function saveSettings() {
     const name = settings.username.trim();
-    if (name !== profile.chessUsername) {
+    // Only the first name is saved here: looking up another player must not replace who the user
+    // is. Changing it is in the settings.
+    if (name && !profile.chessUsername) {
       await saveProfile({ chessUsername: name });
       await fillUserColors(name);
     }
@@ -141,7 +143,9 @@ function Wizard({ profile }: { profile: LocalProfile }) {
         source,
         fileName,
         filters: {
-          speeds: chosenSpeeds(settings),
+          // The time controls are chosen on the Chess.com form; a file does not show them, so
+          // all its games come in.
+          speeds: source === 'chesscom' ? chosenSpeeds(settings) : [],
           skipVariants: settings.skipVariants,
           importFilteredWithoutStats: profile.settings.importDefaults.importFilteredWithoutStats,
         },

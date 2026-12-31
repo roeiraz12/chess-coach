@@ -16,6 +16,9 @@ export const RECOMMENDED_COUNT = 50;
 /** A player who barely plays: stop after this many empty months. */
 const MAX_MONTHS = 24;
 
+/** Waits before asking again after a failed answer: one bad moment does not lose the download. */
+const RETRY_MS = [500, 1500];
+
 const API = 'https://api.chess.com/pub/player';
 
 export type ChesscomErrorKind = 'not-found' | 'network' | 'no-games';
@@ -44,9 +47,25 @@ export interface FetchOptions {
   onProgress?: (found: number, count: number) => void;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
+  /** Tests: no waiting. */
+  retryMs?: number[];
 }
 
+/** getOnce, and again after a failure of the network or the server. */
 async function getJson<T>(url: string, options: FetchOptions): Promise<T> {
+  for (const wait of options.retryMs ?? RETRY_MS) {
+    try {
+      return await getOnce<T>(url, options);
+    } catch (e) {
+      if (!(e instanceof ChesscomError) || e.kind !== 'network') throw e;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      options.signal?.throwIfAborted();
+    }
+  }
+  return getOnce<T>(url, options);
+}
+
+async function getOnce<T>(url: string, options: FetchOptions): Promise<T> {
   const fetchImpl = options.fetchImpl ?? fetch;
   try {
     const response = await fetchImpl(url, { signal: options.signal });

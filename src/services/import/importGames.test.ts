@@ -81,6 +81,15 @@ describe('importGames', () => {
     expect(g).toMatchObject({ excludedFromStats: true, exclusionReason: 'too-short' });
   });
 
+  it('"short" counts moves, not the starting position: 9 half-moves are short, 10 are not', async () => {
+    const db = freshDb();
+    const nine = '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O';
+    const r9 = await importGames(`${nine} *`, opts(), db);
+    const r10 = await importGames(`${nine} Be7 *`, opts(), db);
+    expect(r9.items[0]?.excluded).toBe('too-short');
+    expect(r10.items[0]?.excluded).toBeUndefined();
+  });
+
   it('reports an illegal move with the move', async () => {
     const db = freshDb();
     const r = await importGames(read('illegal-move.pgn'), opts(), db);

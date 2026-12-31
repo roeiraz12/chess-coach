@@ -141,7 +141,23 @@ describe('import many games (wizard)', () => {
     expect((await getProfile()).chessUsername).toBe('Coach_Tester');
   });
 
-  it('still takes a PGN file', async () => {
+  it('looking up another player does not replace the saved name', async () => {
+    fakeChesscom();
+    await saveProfile({ chessUsername: 'me_myself' });
+    renderAt('/import/many');
+    const name = await screen.findByLabelText('שם המשתמש שלך ב-Chess.com');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Coach_Tester');
+    await userEvent.click(screen.getByRole('button', { name: 'ייבא מ-Chess.com' }));
+    expect(await screen.findByText(/סיכום/)).toHaveTextContent('3 משחקים');
+    expect((await getProfile()).chessUsername).toBe('me_myself');
+  });
+
+  it('still takes a PGN file, with every time control in it', async () => {
+    const { settings } = await getProfile();
+    await saveProfile({
+      settings: { ...settings, importDefaults: { ...settings.importDefaults, speeds: ['daily'] } },
+    });
     renderAt('/import/many');
     await userEvent.click(await screen.findByRole('button', { name: 'יש לי קובץ PGN' }));
     const file = new File([read('multi.pgn')], 'month.pgn', { type: '' });
@@ -150,5 +166,6 @@ describe('import many games (wizard)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'ייבא' }));
     expect(await screen.findByText(/סיכום/)).toHaveTextContent('3 משחקים');
     await waitFor(async () => expect(await db.importBatches.count()).toBe(1));
+    expect((await db.importBatches.toArray())[0]!.counts.imported).toBe(3);
   });
 });

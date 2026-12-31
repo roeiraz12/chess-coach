@@ -6,16 +6,18 @@
 import { defaultGame, extend, makePgn, type PgnNodeData } from 'chessops/pgn';
 import { db as defaultDb, type ChessCoachDb } from '../../db/db';
 import { importGames, NO_FILTERS } from '../import/importGames';
+import { t } from '../../i18n/t';
+import { localDay } from '../library/months';
 import type { TreeNode } from '../pgn/tree';
 import type { BotGame, GameEnd } from './game';
 import { BOT_LEVELS, STRONG } from './levels';
 
 /** The bot's name in the PGN and the library, e.g. "בוט · רמה 3". */
 export function botName(game: Pick<BotGame, 'level'>): string {
-  return game.level === STRONG ? 'בוט · חזק' : `בוט · רמה ${game.level}`;
+  return game.level === STRONG ? t('play.botStrong') : t('play.botLevel', { n: game.level });
 }
 
-const pgnDate = (iso: string) => iso.slice(0, 10).replace(/-/g, '.');
+const dots = (day: string) => day.replace(/-/g, '.');
 
 /** "0:09:58.1": a clock in the PGN, to the tenth of a second. */
 function clk(ms: number): string {
@@ -32,7 +34,10 @@ export function botPgn(game: BotGame, nodes: TreeNode[], end: GameEnd, userName:
   const headers = new Map<string, string>([
     ['Event', 'Chess Coach'],
     ['Site', 'Chess Coach'],
-    ['Date', pgnDate(game.startedAt)],
+    // The day where the user is, and the exact moment in UTC, as Chess.com writes them.
+    ['Date', dots(localDay(game.startedAt))],
+    ['UTCDate', dots(game.startedAt.slice(0, 10))],
+    ['UTCTime', game.startedAt.slice(11, 19)],
     ['White', game.userColor === 'white' ? userName : bot],
     ['Black', game.userColor === 'black' ? userName : bot],
     ['Result', end.result],

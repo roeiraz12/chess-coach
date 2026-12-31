@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { ChessCoachDb } from '../../db/db';
+import { dateFromHeaders } from '../pgn/headers';
 import { parseGames } from '../pgn/parse';
 import { endOf, newGame, nodesOf } from './game';
 import { botPgn, saveToLibrary } from './save';
@@ -20,6 +21,15 @@ describe('saving a game against the bot', () => {
     const [parsed] = parseGames(pgn);
     expect(parsed?.ok).toBe(true);
     expect(pgn).toMatch(/1\. f3 e5 2\. g4 Qh4# 0-1/);
+  });
+
+  it('writes the local day, and the exact moment in UTC', () => {
+    // Half past midnight here: in UTC it can still be the day before.
+    const startedAt = new Date(2026, 11, 25, 0, 30).toISOString();
+    const pgn = botPgn({ ...game, startedAt }, nodes, end, 'me');
+    expect(pgn).toMatch(/\[Date "2026\.12\.25"\]/);
+    const [parsed] = parseGames(pgn);
+    expect(parsed?.ok && dateFromHeaders(parsed.headers)).toBe(startedAt);
   });
 
   it("on the clock: the time control and each move's clock, read back by the parser", () => {

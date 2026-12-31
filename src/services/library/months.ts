@@ -1,36 +1,17 @@
-import type { ImportFilters, IsoDate } from '../../model/types';
+import type { IsoDate } from '../../model/types';
 
 /** A month as "YYYY-MM". Used by the library's month filter. */
 export type Month = string;
 
-export const MAX_MONTHS = 36;
-
-/** Every month from `from` to `to`, both included, oldest first (order fixed if reversed). */
-export function monthsBetween(from: Month, to: Month): Month[] {
-  const [a, b] = from <= to ? [from, to] : [to, from];
-  const months: Month[] = [];
-  let [y, m] = a.split('-').map(Number) as [number, number];
-  while (months.length < MAX_MONTHS) {
-    const month = `${y}-${String(m).padStart(2, '0')}`;
-    months.push(month);
-    if (month >= b) break;
-    m++;
-    if (m > 12) {
-      m = 1;
-      y++;
-    }
-  }
-  return months;
+/** The day where the user is, "YYYY-MM-DD": a game at 23:30 UTC was played on the next day here. */
+export function localDay(date: IsoDate | Date): string {
+  const d = new Date(date);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
-/** The month range as a date filter: from the first moment of `from` to the last of `to`. */
-export function monthRange(from: Month, to: Month): Pick<ImportFilters, 'dateFrom' | 'dateTo'> {
-  const months = monthsBetween(from, to);
-  const last = months[months.length - 1]!;
-  const [y, m] = last.split('-').map(Number) as [number, number];
-  const end: IsoDate = new Date(Date.UTC(y, m, 1) - 1).toISOString();
-  return { dateFrom: `${months[0]}-01T00:00:00.000Z`, dateTo: end };
-}
+/** The month of a game as the library shows its date. */
+export const monthOf = (date: IsoDate): Month => localDay(date).slice(0, 7);
 
 const monthFormat = new Intl.DateTimeFormat('he-IL', {
   month: 'long',

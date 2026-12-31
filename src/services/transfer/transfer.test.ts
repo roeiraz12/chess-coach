@@ -311,4 +311,24 @@ describe('transfer file', () => {
       loadTransfer(JSON.stringify({ format: TRANSFER_FORMAT, version: 99, games: [] }), phone),
     ).rejects.toEqual(new TransferError('newer-version'));
   });
+
+  it('leaves out the damaged parts of a file, and loads the rest', async () => {
+    const phone = device();
+    const file = {
+      format: TRANSFER_FORMAT,
+      version: 1,
+      games: [
+        game('good'),
+        null,
+        { ...game('no-tags'), tags: undefined },
+        { ...game('bad-date'), date: 'yesterday' },
+        { ...game('bad-accuracy'), accuracy: { white: 'high' } },
+      ],
+      analyses: [{ ...analysis('good', 'complete', 3), moves: undefined }],
+      trainingItems: 'none',
+    };
+    const result = await loadTransfer(JSON.stringify(file), phone);
+    expect(result).toMatchObject({ gamesAdded: 1, analysesAdded: 0, trainingItemsAdded: 0 });
+    expect((await phone.games.toArray()).map((g) => g.id)).toEqual(['good']);
+  });
 });

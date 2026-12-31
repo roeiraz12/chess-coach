@@ -1,24 +1,12 @@
-import { monthLabel, monthRange, monthsBetween, MAX_MONTHS } from './months';
+import { localDay, monthLabel, monthOf } from './months';
 
 describe('months', () => {
-  it('lists months across a year boundary', () => {
-    expect(monthsBetween('2025-11', '2026-02')).toEqual([
-      '2025-11',
-      '2025-12',
-      '2026-01',
-      '2026-02',
-    ]);
-    expect(monthsBetween('2026-02', '2025-12')).toEqual(['2025-12', '2026-01', '2026-02']);
-    expect(monthsBetween('2026-05', '2026-05')).toEqual(['2026-05']);
-    expect(monthsBetween('2000-01', '2026-01')).toHaveLength(MAX_MONTHS);
-  });
-
-  it('turns months into a date range', () => {
-    expect(monthRange('2026-11', '2026-12')).toEqual({
-      dateFrom: '2026-11-01T00:00:00.000Z',
-      dateTo: '2026-12-31T23:59:59.999Z',
-    });
-    expect(monthRange('2028-02', '2028-02').dateTo).toBe('2028-02-29T23:59:59.999Z');
+  it('a day and a month are those of the clock on the wall, also at their edges', () => {
+    // Built from local time, so this holds in every time zone.
+    const first = new Date(2026, 0, 1, 0, 30).toISOString();
+    const last = new Date(2026, 0, 31, 23, 30).toISOString();
+    expect([localDay(first), localDay(last)]).toEqual(['2026-01-01', '2026-01-31']);
+    expect([monthOf(first), monthOf(last)]).toEqual(['2026-01', '2026-01']);
   });
 
   it('names a month in Hebrew', () => {

@@ -2,11 +2,12 @@ import { createElement, useEffect, useRef, useState } from 'react';
 import { Chessground } from '@lichess-org/chessground';
 import type { Api } from '@lichess-org/chessground/api';
 import type { DrawShape } from '@lichess-org/chessground/draw';
-import type { Dests, Key } from '@lichess-org/chessground/types';
+import type { Key } from '@lichess-org/chessground/types';
 import '@lichess-org/chessground/assets/chessground.base.css';
 import '@lichess-org/chessground/assets/chessground.brown.css';
 import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import { badgeSvg, type BadgeKind } from '../GradeBadge/badges';
+import { useBackClose } from '../../hooks/useBackClose';
 import { t } from '../../i18n/t';
 import { KING_LABEL, kingMarkSvg, kingSquares, type KingMarks } from './kingMarks';
 import styles from './Board.module.css';
@@ -16,7 +17,7 @@ export interface BoardProps {
   orientation: 'white' | 'black';
   turnColor: 'white' | 'black';
   check: boolean;
-  dests: Dests;
+  dests: ReadonlyMap<string, readonly string[]>;
   /** UCI of the move that led here: two highlighted squares (lesson 12). */
   lastMove?: string;
   /** UCI of the next move: a grey arrow (lesson 12). */
@@ -50,8 +51,10 @@ export function Board(props: BoardProps) {
   const el = useRef<HTMLDivElement>(null);
   const ground = useRef<Api | null>(null);
   const onMove = useRef(props.onMove);
+  const shownFen = useRef(props.fen);
   useEffect(() => {
     onMove.current = props.onMove;
+    shownFen.current = props.fen;
   });
   // Counts the user's moves. chessground moves the piece itself; if the page ignores the move
   // (e.g. while a try is checked) the fen prop stays the same, and without this the board would
@@ -63,7 +66,15 @@ export function Board(props: BoardProps) {
     from: string;
     to: string;
     color: 'white' | 'black';
+    fen: string;
   } | null>(null);
+  // The page moved on under the picker ("back", the time ran out): there is nothing to choose.
+  if (
+    promotion &&
+    (promotion.fen !== props.fen || !props.dests.get(promotion.from)?.includes(promotion.to))
+  )
+    setPromotion(null);
+  useBackClose(promotion !== null, () => promote(null));
 
   useEffect(() => {
     if (!el.current) return;
@@ -77,7 +88,7 @@ export function Board(props: BoardProps) {
           after: (orig, dest) => {
             const piece = ground.current?.state.pieces.get(dest);
             if (piece?.role === 'pawn' && (dest[1] === '1' || dest[1] === '8')) {
-              setPromotion({ from: orig, to: dest, color: piece.color });
+              setPromotion({ from: orig, to: dest, color: piece.color, fen: shownFen.current });
               return;
             }
             onMove.current(orig, dest);
@@ -96,7 +107,6 @@ export function Board(props: BoardProps) {
     orientation,
     turnColor,
     check,
-    dests,
     lastMove,
     nextMove,
     nextMoveBad,
@@ -104,10 +114,11 @@ export function Board(props: BoardProps) {
     badge,
     nextBadge,
   } = props;
+  // Texts, so a new object with the same content does not set the board again.
+  const dests = [...props.dests].map(([from, to]) => `${from}:${to.join(',')}`).join(' ');
   const marks = props.marks?.join(' ') ?? '';
   const focus = props.focus?.join(' ') ?? '';
   const arrows = props.arrows?.map((a) => `${a.uci}:${a.brush}`).join(' ') ?? '';
-  // Primitives, so a new `kings` object with the same marks does not reset the board.
   const whiteKing = props.kings?.white;
   const blackKing = props.kings?.black;
   useEffect(() => {
@@ -163,7 +174,16 @@ export function Board(props: BoardProps) {
       turnColor,
       check: check ? turnColor : false,
       lastMove: lastMove ? squares(lastMove) : undefined,
-      movable: { color: turnColor, dests },
+      movable: {
+        color: turnColor,
+        dests: new Map(
+          dests
+            .split(' ')
+            .filter(Boolean)
+            .map((d) => d.split(':') as [Key, string])
+            .map(([from, to]) => [from, to.split(',') as Key[]]),
+        ),
+      },
       drawable: { autoShapes: shapes },
     });
   }, [
@@ -194,7 +214,13 @@ export function Board(props: BoardProps) {
 
   return (
     <div className={styles.wrap} dir="ltr" data-frame={props.frame}>
-      <div ref={el} className={styles.board} />
+      {/* chessground remembers where the board is on the page. If something above it changed
+          height since, a tap would pick the wrong square: measure again at every touch. */}
+      <div
+        ref={el}
+        className={styles.board}
+        onPointerDownCapture={() => ground.current?.state.dom.bounds.clear()}
+      />
       {promotion && <PromotionPicker {...promotion} orientation={orientation} onPick={promote} />}
     </div>
   );

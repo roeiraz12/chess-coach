@@ -1,4 +1,5 @@
 import type { Color, GameAnalysis } from '../../model/types';
+import { useBackClose } from '../../hooks/useBackClose';
 import { t } from '../../i18n/t';
 import { useLockPageScroll } from '../useLockPageScroll';
 import { Scoreboard } from './Scoreboard';
@@ -7,7 +8,7 @@ import styles from './Summary.module.css';
 /**
  * The summary window (A3.1): pops up when the chosen level is done in front of the user.
  * The scoreboard, "close", and "full summary", which opens the "summary" tab (A3.2).
- * A tap outside the card closes it too.
+ * A tap outside the card closes it too, and so does the phone's Back button.
  */
 export function Summary({
   analysis,
@@ -23,6 +24,7 @@ export function Summary({
   onFull: () => void;
 }) {
   useLockPageScroll();
+  useBackClose(true, onClose);
   return (
     <div className={styles.backdrop} onClick={onClose}>
       <div

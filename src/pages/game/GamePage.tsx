@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import { useProfile } from '../../hooks/useProfile';
@@ -28,6 +28,8 @@ import {
 } from '../../services/game/gameNav';
 import { destsOf, isCheck, turnOf } from '../../services/game/position';
 import { rememberLastGame } from '../../services/game/lastGame';
+import { placeOf, savePlace } from '../../services/game/places';
+import { setUserColor } from '../../services/import/importGames';
 import { outcomeOf } from '../../services/library/library';
 import { clockText, moveLabel } from '../../services/pgn/notation';
 import { parseGames } from '../../services/pgn/parse';
@@ -99,26 +101,62 @@ function clockAt(path: TreeNode[], color: Color): number | undefined {
 function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   const profile = useProfile();
   const notation = profile?.settings.moveNotation ?? 'figurine';
+  const line = useMemo(() => mainline(tree), [tree]);
+  // Where to open: the position an exercise asked for ("to the game": ?ply=), or where the user
+  // was last time in this game.
+  const [params, setParams] = useSearchParams();
+  const [start] = useState(() => {
+    const asked = params.get('ply');
+    const node = asked === null ? undefined : line[Number(asked)];
+    const place = placeOf(game.id);
+    return {
+      cursor: node?.id ?? place?.cursor,
+      summarySeen: place?.summarySeen ?? [],
+      fromExercise: node !== undefined,
+    };
+  });
   const [nav, dispatch] = useReducer(navReducer, null, () =>
-    initialNav(tree, game.variant === 'chess960'),
+    initialNav(tree, game.variant === 'chess960', start.cursor),
   );
+  // Used once: after a reload the remembered place counts.
+  const asked = params.has('ply');
+  useEffect(() => {
+    if (asked) setParams({}, { replace: true });
+  }, [asked, setParams]);
   // The user is always at the bottom (lessons 1–2); "flip" is a temporary turn.
-  const [orientation, setOrientation] = useState<Color>(game.userColor ?? 'white');
-  // null = the level from the settings (it is read from IndexedDB a moment after opening).
-  const [chosenLevel, setLevel] = useState<AnalysisProfile | null>(null);
-  const level = chosenLevel ?? profile?.settings.analysisProfile ?? 'balanced';
+  const [flipped, setFlipped] = useState(false);
+  const own: Color = game.userColor ?? 'white';
+  const orientation: Color = flipped ? (own === 'white' ? 'black' : 'white') : own;
+  // null = the level from the settings, undefined until it is read from IndexedDB: a guess here
+  // would start an analysis at a level the user did not choose.
+  const [chosenLevel, setChosenLevel] = useState<AnalysisProfile | null>(null);
+  const level = chosenLevel ?? profile?.settings.analysisProfile;
   const analysis = useGameAnalysis(game, level);
   // The summary pops up the first time the chosen level is done in front of the user: on opening
-  // an analysed game, or when the analysis finishes. Closing it is remembered per level.
-  const [summaryClosedFor, setSummaryClosedFor] = useState<AnalysisProfile | null>(null);
-  const summaryOpen = analysis.complete !== undefined && summaryClosedFor !== level;
+  // an analysed game, or when the analysis finishes. Closing it is remembered per level, also
+  // for the next visits. `summaryForced`: the user asked for it again, or came from an exercise,
+  // to a position and not to a summary.
+  const [summarySeen, setSummarySeen] = useState(start.summarySeen);
+  const [summaryForced, setSummaryForced] = useState<'open' | 'closed' | null>(
+    start.fromExercise ? 'closed' : null,
+  );
+  const seen = level !== undefined && summarySeen.includes(level);
+  const summaryOpen =
+    analysis.complete !== undefined && (summaryForced ? summaryForced === 'open' : !seen);
+  function closeSummary() {
+    if (level && !seen) setSummarySeen([...summarySeen, level]);
+    setSummaryForced(null);
+  }
+  function setLevel(next: AnalysisProfile) {
+    setChosenLevel(next);
+    setSummaryForced(null);
+  }
   // "moves" or "summary" under the board (A3.2): tabs by tap only (owner's choice), and only
   // once the chosen level is done.
   const [tab, setTab] = useState<'moves' | 'summary'>('moves');
   const showSummaryTab = tab === 'summary' && analysis.complete !== undefined;
   // Plies of the main line by node id: the analysis covers the main line only.
-  const line = mainline(tree);
-  const mainPly = new Map(line.map((n, i) => [n.id, i]));
+  const mainPly = useMemo(() => new Map(line.map((n, i) => [n.id, i])), [line]);
   const winPcts = line.map((_, i) => analysis.positionAt(i)?.winPct);
   const anyEval = winPcts.some((w) => w !== undefined);
 
@@ -129,20 +167,29 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   const kings = atEnd ? kingMarksOf(node.fen, game.result) : undefined;
   const next = nextNode(nav);
   const inFree = nav.free?.nodes.some((n) => n.id === nav.cursor) ?? false;
+  // Kept on every step. The user's own variation is not kept: then the move it started from.
+  const place = inFree ? nav.free!.fromId : nav.cursor;
+  // Coming from an exercise counts as having seen the summary, or a reload would pop it up.
+  const skipped = summaryForced === 'closed' && analysis.complete && !seen ? level : undefined;
+  useEffect(() => {
+    const levels = skipped ? [...summarySeen, skipped] : summarySeen;
+    savePlace({ id: game.id, cursor: place, summarySeen: levels });
+  }, [game.id, place, summarySeen, skipped]);
   const path = pathToCursor(nav);
   const { fen } = node;
   const { chess960 } = nav;
   const turn = turnOf(fen);
-  // Memoized by the React Compiler (same fen → same Map), so the board is not reset every render.
-  const dests = destsOf(fen, chess960);
+  // Same position → same Map: a new one on every render would make the board set itself up again.
+  const dests = useMemo(() => destsOf(fen, chess960), [fen, chess960]);
+  const check = useMemo(() => isCheck(fen), [fen]);
   // Grey arrow for the next move of the game; none in the user's own variation (lesson 10).
   const nextMove = next && !inFree ? next.uci : undefined;
   const ply = mainPly.get(nav.cursor);
   // Off the main line (a variation, the user's own moves, the engine's line) the engine
   // analyses the position on the board live (owner's request, A3.2).
   const liveAt = useLiveEval(
-    ply === undefined && analysis.run.kind !== 'unsupported' ? fen : undefined,
-    LEVEL_NODES[level],
+    ply === undefined && level && analysis.run.kind !== 'unsupported' ? fen : undefined,
+    LEVEL_NODES[level ?? 'balanced'],
   );
   const evalOf = (n: TreeNode): PositionEval | undefined => {
     const p = mainPly.get(n.id);
@@ -170,28 +217,24 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   // "What was better?" (A3): only on the user's own mistakes, from the position before them.
   // Whose move it was comes from the game now, not from the saved analysis: the user's color
   // can be set after the game was analysed.
-  const mistakeAt = (p: number | undefined) =>
-    p === undefined
-      ? undefined
-      : betterMoveOf({
-          line,
-          ply: p,
-          move: analysis.moveAt(p),
-          userColor: game.userColor,
-          notation,
-          chess960,
-        });
+  const mistakeAt = (p: number) =>
+    betterMoveOf({
+      line,
+      ply: p,
+      move: analysis.moveAt(p),
+      userColor: game.userColor,
+      notation,
+      chess960,
+    });
   useKeyboard(dispatch);
   // Before the user's mistake (owner's ask): the mistake stays as a line and a red arrow, and the
   // user may play another move right there on the board; it is graded live, like any move off
   // the game. While on that move, the mistake's line stays with the way back.
-  const freeFrom = nav.free && !nav.free.engine ? mainPly.get(nav.free.fromId) : undefined;
-  const offered =
-    ply !== undefined && !nav.free
-      ? mistakeAt(ply + 1)
-      : freeFrom !== undefined
-        ? mistakeAt(freeFrom + 1)
-        : undefined;
+  // Where the user stands decides, not whether they have a variation: it stays in the list while
+  // they go on in the game, where other mistakes must keep their answer hidden.
+  const freeFrom = inFree && !nav.free!.engine ? mainPly.get(nav.free!.fromId) : undefined;
+  const from = ply ?? freeFrom;
+  const offered = from === undefined ? undefined : mistakeAt(from + 1);
   // The user's own try instead of the mistake: graded live, with the exercise's frame (owner's
   // ask: green for a good move, red for a bad one), and the card says how it went.
   const tryNode = offered && freeFrom !== undefined ? nav.free!.nodes[0] : undefined;
@@ -211,12 +254,12 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
   const frame =
     tried && nav.cursor === tryNode!.id && tried.verdict !== 'checking' ? tried.verdict : undefined;
   // The better move stays hidden while the user looks for one (lesson 4; lesson 12).
-  const hideBest = offered !== undefined && !nav.free;
+  const hideBest = offered !== undefined && ply !== undefined;
   // The next move's grade on its arrow too (owner's ask), not only after it is played.
   const nextBadge = nextMove && ply !== undefined ? gradeAt(ply + 1) : undefined;
 
   function onCommand(cmd: NavCommand) {
-    if (cmd === 'flip') setOrientation((o) => (o === 'white' ? 'black' : 'white'));
+    if (cmd === 'flip') setFlipped((f) => !f);
     else dispatch({ type: cmd });
   }
 
@@ -230,7 +273,7 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           fen={fen}
           orientation={orientation}
           turnColor={turn}
-          check={isCheck(fen)}
+          check={check}
           dests={dests}
           lastMove={node.uci || undefined}
           nextMove={nextMove}
@@ -257,7 +300,7 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
         run={analysis.run}
         onStop={analysis.stop}
         onResume={analysis.resume}
-        onSummary={() => setSummaryClosedFor(null)}
+        onSummary={() => setSummaryForced('open')}
       />
       <NavRow
         onCommand={onCommand}
@@ -268,9 +311,18 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           last: !next,
         }}
       />
+      {game.userColor === null && game.variant === 'standard' && !game.tags.includes('bot') && (
+        <AskColor
+          game={game}
+          onPick={(color) => {
+            setFlipped(false); // the user goes to the bottom
+            void setUserColor(game.id, color);
+          }}
+        />
+      )}
       {/* Under the buttons: the user's mistake, and the way back from a variation. */}
       {offered && <BetterCard {...offered} mode="offer" tried={tried} />}
-      {nav.free && (
+      {inFree && (
         <button
           type="button"
           className={controls.secondary}
@@ -344,13 +396,44 @@ function GameBoard({ game, tree }: { game: Game; tree: GameTree }) {
           analysis={analysis.complete!}
           userColor={game.userColor}
           startColor={turnOf(line[0]!.fen)}
-          onClose={() => setSummaryClosedFor(level)}
+          onClose={closeSummary}
           onFull={() => {
-            setSummaryClosedFor(level);
+            closeSummary();
             setTab('summary');
           }}
         />
       )}
+    </section>
+  );
+}
+
+/**
+ * A game imported without the user's name: nobody knows which side was theirs, and without it
+ * there are no exercises and no key moments. The players' names answer it (owner's choice).
+ */
+function AskColor({ game, onPick }: { game: Game; onPick: (color: Color) => void }) {
+  return (
+    <section className={styles.askColor} aria-labelledby="ask-color">
+      <span id="ask-color">{t('game.askColor')}</span>
+      <div className={controls.row}>
+        {(['white', 'black'] as const).map((color) => (
+          <button
+            key={color}
+            type="button"
+            className={`${controls.secondary} ${styles.colorButton}`}
+            onClick={() => onPick(color)}
+          >
+            <span
+              className={`${styles.dot} ${styles[color]}`}
+              role="img"
+              aria-label={t(`moves.${color}`)}
+            />
+            <bdi className={styles.name}>
+              {(color === 'white' ? game.white : game.black) || '?'}
+            </bdi>
+          </button>
+        ))}
+      </div>
     </section>
   );
 }

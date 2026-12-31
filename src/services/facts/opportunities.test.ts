@@ -43,6 +43,15 @@ describe('material along a line', () => {
     );
     expect(line.end).toBe(-2);
   });
+
+  it('does not stop in the middle of an exchange at either end of the line', () => {
+    // The window ends on Rxd2, with Rxd2 still to come: an even trade, no rook lost.
+    const twoRooks = pos('3rk3/8/8/8/8/8/3R4/3RK3 w - - 0 1');
+    expect(materialAlong(twoRooks, ['e1f1', 'd8d2', 'd1d2'], 'white', 1).end).toBe(0);
+    // The line itself ends on Rxd8, with Kxd8 still to come: no rook won.
+    const oneRook = pos('3rk3/8/8/8/8/8/3R4/4K3 w - - 0 1');
+    expect(materialAlong(oneRook, ['d2d8'], 'white')).toMatchObject({ gain: 0, end: 0 });
+  });
 });
 
 describe('opportunities (spec 11.2)', () => {
@@ -84,6 +93,15 @@ describe('opportunities (spec 11.2)', () => {
       new Set(),
     );
     expect(missed.opportunities).toEqual([{ kind: 'defense', theme: 'mate-in-one', found: false }]);
+  });
+
+  it('a free piece is named before a pin that taking it happens to make', () => {
+    // Bxb5 takes the queen for nothing, and holds the knight on d7 in front of the king.
+    const i = input('4k3/3n4/8/1q6/8/3B4/8/4K3 w - - 0 1', {
+      bestUci: 'd3b5',
+      bestLine: ['d3b5', 'e8e7'],
+    });
+    expect(attackChance(i)).toMatchObject({ theme: 'hanging-capture', gain: 9 });
   });
 
   it('no chance when the best move wins nothing', () => {

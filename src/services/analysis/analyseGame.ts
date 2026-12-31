@@ -376,6 +376,7 @@ export async function analyseGame(options: AnalyseGameOptions): Promise<GameAnal
 
   // Pass 3 (A4.1): the opponent's threat by the engine, only before the user's mistakes and
   // blunders that have no threat found in code (owner's choice: a few positions a game).
+  // Saved whatever it is; engineThreat() decides, when it is read, whether it is a real threat.
   Object.assign(
     analysis,
     deriveAnalysis(analysis, line, game.userColor, bookPlies, game.timeControl),

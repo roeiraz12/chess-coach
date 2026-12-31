@@ -114,6 +114,8 @@ export function winPct(ev: WhiteEval): number {
 export interface UciTransport {
   send(command: string): void;
   onLine(listener: (line: string) => void): void;
+  /** The engine died (its file did not load, or it crashed): no more lines will come. */
+  onError?(listener: (error: Error) => void): void;
   terminate(): void;
 }
 
@@ -126,6 +128,9 @@ export interface AnalyseResult {
 /** Sends commands one at a time and waits for the matching answer. One search at a time. */
 export class UciClient {
   private listeners = new Set<(line: string) => void>();
+  /** Rejects for everything that waits for an answer now. */
+  private waiting = new Set<(error: Error) => void>();
+  private dead: Error | null = null;
   private multipv = 1;
   readonly log: string[] = [];
   private transport: UciTransport;
@@ -141,17 +146,31 @@ export class UciClient {
         this.log.push(line);
       for (const listener of [...this.listeners]) listener(line);
     });
+    transport.onError?.((error) => {
+      this.dead ??= error;
+      this.listeners.clear();
+      for (const reject of [...this.waiting]) reject(error);
+      this.waiting.clear();
+    });
+  }
+
+  /** True after the engine died: this client will not answer again. */
+  get isDead(): boolean {
+    return this.dead !== null;
   }
 
   private waitFor(predicate: (line: string) => boolean): Promise<string> {
-    return new Promise((resolve) => {
+    if (this.dead) return Promise.reject(this.dead);
+    return new Promise((resolve, reject) => {
       const listener = (line: string) => {
         if (predicate(line)) {
           this.listeners.delete(listener);
+          this.waiting.delete(reject);
           resolve(line);
         }
       };
       this.listeners.add(listener);
+      this.waiting.add(reject);
     });
   }
 
@@ -223,6 +242,10 @@ export function workerTransport(worker: Worker): UciTransport {
       worker.onmessage = (event: MessageEvent<string>) => {
         for (const line of String(event.data).split('\n')) if (line) listener(line);
       };
+    },
+    onError: (listener) => {
+      worker.onerror = (event) => listener(new Error(event.message || 'engine crashed'));
+      worker.onmessageerror = () => listener(new Error('engine sent an unreadable message'));
     },
     terminate: () => worker.terminate(),
   };

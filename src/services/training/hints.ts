@@ -9,8 +9,9 @@ import type { PositionEval } from '../../model/types';
 import { t } from '../../i18n/t';
 import { term } from '../../i18n/glossary';
 import { positionOf } from '../game/position';
-import { codeThreat, isHanging } from '../facts/board';
-import { focusOf, tagsOfMove, type TacticFocus } from '../facts/tactics';
+import { codeThreat, exposed } from '../facts/board';
+import { focusOf, ideaOf, type TacticFocus } from '../facts/tactics';
+import { engineThreat } from '../facts/threat';
 import type { Position } from 'chessops/chess';
 import { fill, token, type Line } from '../explain/explain';
 
@@ -25,15 +26,6 @@ export interface Hints {
   target: { square: Square; line: Line };
 }
 
-const TACTICS = [
-  'back-rank-mate',
-  'fork',
-  'pin',
-  'skewer',
-  'discovered-attack',
-  'mate-threat',
-] as const;
-
 /** The three hints for the position before the user's mistake; none without a best move. */
 export function hintsFor(fen: string, before: PositionEval): Hints | undefined {
   const pos = positionOf(fen);
@@ -45,24 +37,24 @@ export function hintsFor(fen: string, before: PositionEval): Hints | undefined {
   let idea: Line;
   let focus: Square[] = [];
   const ev = before.eval;
-  const tags = tagsOfMove(pos, best);
-  const tactic = TACTICS.find((x) => tags.includes(x));
-  const taken = pos.board.get(best.to);
+  const found = ideaOf(pos, best);
   const threat = codeThreat(pos);
   if (ev.kind === 'mate' && ev.value !== 0 && ev.value > 0 === (mover === 'white')) {
     idea =
       Math.abs(ev.value) === 1
         ? [t('hint.mate1')]
         : fill('hint.mate', { n: token(String(Math.abs(ev.value))) });
-  } else if (tactic) {
-    const detail = focusOf(pos, best, tactic);
+  } else if (found === 'capture') {
+    const pawn = pos.board.getRole(best.to) === 'pawn';
+    const free = exposed(pos, best.to)?.why === 'undefended';
+    idea = [t(pawn ? 'hint.capture.pawn' : free ? 'hint.capture' : 'hint.capture.win')];
+  } else if (found) {
+    const detail = focusOf(pos, best, found);
     const named = detail && describe(pos, detail);
     idea = named
-      ? [...fill('hint.theme', { theme: term(tactic) }), ' ', ...named.line]
-      : fill('hint.theme', { theme: term(tactic) });
+      ? [...fill('hint.theme', { theme: term(found) }), ' ', ...named.line]
+      : fill('hint.theme', { theme: term(found) });
     focus = named?.squares ?? [];
-  } else if (taken && taken.color !== mover && isHanging(pos, best.to)) {
-    idea = [t('hint.capture')];
   } else if (threat?.kind === 'hanging-capture') {
     idea = fill('hint.threat.hanging-capture', {
       piece: term(pos.board.getRole(threat.target)!),
@@ -71,7 +63,7 @@ export function hintsFor(fen: string, before: PositionEval): Hints | undefined {
     focus = [threat.target];
   } else if (threat) {
     idea = [t(`hint.threat.${threat.kind}`)];
-  } else if (before.threat) {
+  } else if (engineThreat(before, mover)) {
     idea = [t('hint.threat.engine')];
   } else {
     idea = [t('hint.general')];

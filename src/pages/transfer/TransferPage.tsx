@@ -9,6 +9,7 @@ import {
   TransferError,
   type LoadResult,
 } from '../../services/transfer/transfer';
+import { isStorageFull } from '../../services/storage/errors';
 import { t } from '../../i18n/t';
 import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
@@ -21,6 +22,16 @@ type State =
   | { kind: 'loaded'; result: LoadResult }
   | { kind: 'error'; text: string };
 
+/** A full device and a failed read or write are not the file's fault: say which it was. */
+const errorText = (e: unknown, action: 'load' | 'export') =>
+  t(
+    e instanceof TransferError
+      ? `transfer.error.${e.kind}`
+      : isStorageFull(e)
+        ? 'transfer.error.storage-full'
+        : `transfer.error.${action}`,
+  );
+
 /**
  * More → Move to another device (A2.3, lesson 20): analyse on the computer, then load the
  * file on the phone. Two big buttons; the result in one line.
@@ -31,10 +42,19 @@ export function TransferPage() {
 
   async function onExport() {
     setState({ kind: 'busy' });
-    const file = await exportTransfer();
-    const name = transferFileName();
-    await handOverFile(new File([JSON.stringify(file)], name, { type: 'application/json' }));
-    setState({ kind: 'exported', games: file.games.length, analyses: file.analyses.length });
+    try {
+      const file = await exportTransfer();
+      const name = transferFileName();
+      const json = new File([JSON.stringify(file)], name, { type: 'application/json' });
+      const handed = await handOverFile(json);
+      setState(
+        handed === 'cancelled' // the share sheet was closed: there is no file anywhere
+          ? { kind: 'idle' }
+          : { kind: 'exported', games: file.games.length, analyses: file.analyses.length },
+      );
+    } catch (e) {
+      setState({ kind: 'error', text: errorText(e, 'export') });
+    }
   }
 
   async function onLoad(chosen: File | undefined) {
@@ -42,11 +62,12 @@ export function TransferPage() {
     setState({ kind: 'busy' });
     try {
       const result = await loadTransfer(await chosen.text());
-      await regradeOld(); // a file from an older app has older grades
+      // A file from an older app has older grades. The load itself is done: if this fails, it
+      // runs again at the next start.
+      await regradeOld().catch(() => undefined);
       setState({ kind: 'loaded', result });
     } catch (e) {
-      const kind = e instanceof TransferError ? e.kind : 'not-transfer';
-      setState({ kind: 'error', text: t(`transfer.error.${kind}`) });
+      setState({ kind: 'error', text: errorText(e, 'load') });
     }
   }
 

@@ -11,11 +11,13 @@ export interface BetterMove {
   /** The user's mistake: its grade, the move and the eval after it. */
   grade: BadgeKind;
   played: string;
-  playedEval: string;
-  /** The engine's move in the same position, and the eval with it. */
+  playedEval?: string;
+  /** The engine's move in the same position, and the eval with it (when it is known). */
   best: string;
-  bestEval: string;
+  bestEval?: string;
 }
+
+const withEval = (move: string, ev: string | undefined) => (ev ? `${move} (${ev})` : move);
 
 const HINT_LABEL = ['better.hint1', 'better.hint2', 'better.hint3'] as const;
 
@@ -57,7 +59,7 @@ export function BetterCard(
       | {
           mode: 'trying';
           hints: Line[];
-          message?: 'played' | 'wrong' | 'checking';
+          message?: 'played' | 'wrong' | 'checking' | 'failed';
           onHint: () => void;
           onReveal: () => void;
         }
@@ -85,7 +87,7 @@ export function BetterCard(
           {t(BADGE_LABEL[props.grade])} ·{' '}
         </>
       )}
-      {t('better.played')} <ChessToken>{`${props.played} (${props.playedEval})`}</ChessToken>
+      {t('better.played')} <ChessToken>{withEval(props.played, props.playedEval)}</ChessToken>
     </span>
   );
 
@@ -163,7 +165,7 @@ export function BetterCard(
       </span>
       <span className={`${styles.line} ${styles.best}`}>
         <GradeBadge kind="best" />
-        {t('better.best')} <ChessToken>{`${props.best} (${props.bestEval})`}</ChessToken>
+        {t('better.best')} <ChessToken>{withEval(props.best, props.bestEval)}</ChessToken>
       </span>
       {playedLine}
       <div className={controls.row}>

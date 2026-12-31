@@ -6,18 +6,19 @@
  */
 import type { Position } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
-import { makeSquare, makeUci, opposite, parseUci } from 'chessops/util';
-import type { NormalMove } from 'chessops/types';
-import type { MoveAnalysis, MoveNotation, PositionEval, TacticalTheme } from '../../model/types';
+import { makeSquare, makeUci, parseUci } from 'chessops/util';
+import type { NormalMove, Square } from 'chessops/types';
+import type { MoveAnalysis, MoveNotation, PositionEval } from '../../model/types';
 import { t, type StringKey } from '../../i18n/t';
 import { term } from '../../i18n/glossary';
 import { forMover } from '../analysis/grade';
 import { positionOf, playLine } from '../game/position';
 import { displaySan, moveLabel } from '../pgn/notation';
 import type { TreeNode } from '../pgn/tree';
-import { balance, codeThreat, hangingPieces, passTurn, VALUE } from '../facts/board';
+import { balance, codeThreat, passTurn, VALUE } from '../facts/board';
 import { materialAlong } from '../facts/opportunities';
-import { tagsOfMove } from '../facts/tactics';
+import { ideaOf, leftHanging } from '../facts/tactics';
+import { engineThreat } from '../facts/threat';
 import { evalText } from '../analysis/format';
 
 /** A piece of a sentence: Hebrew text, or a chess token shown left to right. */
@@ -45,15 +46,6 @@ export function fill(key: StringKey, params: Record<string, Part | Line>): Line 
 }
 
 export const token = (s: string): Part => ({ token: s });
-
-const IDEAS: TacticalTheme[] = [
-  'fork',
-  'pin',
-  'skewer',
-  'discovered-attack',
-  'back-rank-mate',
-  'mate-threat',
-];
 
 /** A node of the tree for a position, so playLine can name moves in it. */
 const nodeAt = (fen: string, ply: number): TreeNode => ({
@@ -127,7 +119,7 @@ export function explain(i: ExplainInput): ExplanationField[] {
   const idea = ideaLine(pos, i, best);
   if (idea) fields.push({ field: 'idea', lines: [idea] });
 
-  const { principle, question } = lessonOf(i.move, threat !== undefined);
+  const { principle, question } = lessonOf(i.move, threat !== undefined, next.isStalemate());
   fields.push({ field: 'principle', lines: [[t(principle)]] });
   fields.push({ field: 'question', lines: [[t(question)]] });
   return fields;
@@ -139,7 +131,7 @@ function threatLine(pos: Position, i: ExplainInput): Line | undefined {
   if (!theirs) return undefined;
   const at = nodeAt(makeFen(theirs.toSetup()), i.before.ply);
   const code = codeThreat(pos);
-  const uci = code ? makeUci(code.move) : i.evalBefore.threat?.uci;
+  const uci = code ? makeUci(code.move) : engineThreat(i.evalBefore, pos.turn)?.uci;
   if (!uci) return undefined;
   const [node] = playLine(at, [uci], i.chess960, 'threat');
   if (!node) return undefined;
@@ -156,7 +148,7 @@ function threatLine(pos: Position, i: ExplainInput): Line | undefined {
   return fill(`explain.threat.${code.kind}`, { move });
 }
 
-/** Why the move is bad: mated, a piece left hanging and where it is taken, material lost. */
+/** Why the move is bad: mated, stalemate, a piece left hanging and where it is taken, material lost. */
 function whyLines(pos: Position, next: Position, i: ExplainInput): Line[] {
   const user = pos.turn;
   const lines: Line[] = [];
@@ -165,20 +157,28 @@ function whyLines(pos: Position, next: Position, i: ExplainInput): Line[] {
   const ev = i.evalAfter.eval;
   if (ev.kind === 'mate' && ev.value !== 0 && ev.value > 0 !== (user === 'white')) {
     lines.push([t('explain.why.mated')]);
+  } else if (next.isStalemate()) {
+    lines.push([t('explain.why.stalemate')]);
   } else {
-    // A piece of the user's left hanging by the move: which, and where it is taken.
-    const was = new Set(hangingPieces(pos, user));
-    const left = hangingPieces(next, user).find((sq) => !was.has(sq));
-    if (left !== undefined) {
+    // A piece of the user's left hanging by the move: which, why, and where it is taken. The
+    // line takes a piece when the first move that touches its square ends there.
+    const takenAt = (sq: Square) => {
+      const name = makeSquare(sq);
+      const touch = replies.find((n) => n.uci.slice(0, 4).includes(name));
+      return touch?.uci.slice(2, 4) === name ? touch : undefined;
+    };
+    const hanging = leftHanging(pos, parseUci(i.played.uci) as NormalMove);
+    const left = hanging.find((h) => takenAt(h.square)) ?? hanging[0];
+    if (left) {
       lines.push(
-        fill('explain.why.hanging', {
-          piece: term(next.board.getRole(left)!),
-          square: token(makeSquare(left)),
+        fill(`explain.why.${left.why}`, {
+          piece: term(next.board.getRole(left.square)!),
+          square: token(makeSquare(left.square)),
+          by: term(next.board.getRole(left.from)!),
+          from: token(makeSquare(left.from)),
         }),
       );
-      const takes = replies.find(
-        (n) => parseUci(n.uci) && (parseUci(n.uci) as NormalMove).to === left,
-      );
+      const takes = takenAt(left.square);
       if (takes) {
         lines.push(fill('explain.why.taken', { move: token(moveLabel(takes, i.notation)) }));
       }
@@ -195,10 +195,12 @@ function whyLines(pos: Position, next: Position, i: ExplainInput): Line[] {
         loss >= VALUE[material.lost] - 1;
       lines.push(
         named
-          ? fill('explain.why.lostPiece', {
-              piece: term(material.lost!),
-              moves: token(String(Math.max(1, material.sideMoves))),
-            })
+          ? material.sideMoves <= 1
+            ? fill('explain.why.lostPiece1', { piece: term(material.lost!) })
+            : fill('explain.why.lostPiece', {
+                piece: term(material.lost!),
+                moves: token(String(material.sideMoves)),
+              })
           : loss === 1
             ? [t('explain.why.lost1')]
             : fill('explain.why.lost', { n: token(String(loss)) }),
@@ -220,7 +222,7 @@ function whyLines(pos: Position, next: Position, i: ExplainInput): Line[] {
   return lines;
 }
 
-/** The idea of the better move: its tactic, or a mate. */
+/** The idea of the better move: a mate, a piece to win, or its tactic. */
 function ideaLine(pos: Position, i: ExplainInput, best: TreeNode | undefined): Line | undefined {
   const ev = i.evalBefore.eval;
   const user = pos.turn;
@@ -231,21 +233,25 @@ function ideaLine(pos: Position, i: ExplainInput, best: TreeNode | undefined): L
   }
   if (!best) return undefined;
   const move = parseUci(best.uci) as NormalMove;
-  const tags = tagsOfMove(pos, move);
-  const theme = IDEAS.find((x) => tags.includes(x));
-  if (theme) return fill('explain.idea.theme', { theme: term(theme) });
-  const taken = pos.board.get(move.to);
-  if (taken && taken.color === opposite(user)) {
-    return fill('explain.idea.theme', { theme: term('hanging-capture') });
+  const idea = ideaOf(pos, move);
+  if (idea === 'capture') {
+    return fill('explain.idea.capture', {
+      piece: term(pos.board.getRole(move.to)!),
+      square: token(makeSquare(move.to)),
+    });
   }
-  return undefined;
+  return idea && fill('explain.idea.theme', { theme: term(idea) });
 }
 
 /** A principle and a question to think about, from what went wrong. */
 function lessonOf(
   move: MoveAnalysis,
   threatened: boolean,
+  stalemate: boolean,
 ): { principle: StringKey; question: StringKey } {
+  if (stalemate) {
+    return { principle: 'explain.principle.stalemate', question: 'explain.question.stalemate' };
+  }
   if (move.tags.includes('hanging-piece')) {
     return { principle: 'explain.principle.hanging', question: 'explain.question.hanging' };
   }

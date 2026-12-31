@@ -36,6 +36,17 @@ describe('openings book', () => {
     expect(b.openingName).toBe(a.openingName);
   });
 
+  it('tries again after a load that failed (offline)', async () => {
+    vi.resetModules();
+    vi.doMock('../../data/openings.json', () => {
+      throw new Error('offline');
+    });
+    const fresh = await import('./openings');
+    await expect(fresh.loadBook()).rejects.toThrow();
+    vi.doUnmock('../../data/openings.json');
+    expect((await fresh.loadBook()).positions.size).toBeGreaterThan(0);
+  });
+
   it('has no book for a game from a set-up position', async () => {
     const pgn = '[SetUp "1"]\n[FEN "8/8/8/8/8/8/4K3/7k w - - 0 1"]\n\n1. Ke3 *';
     expect(findOpening(lineOf(pgn), await loadBook()).bookPlies.size).toBe(0);

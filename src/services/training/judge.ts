@@ -2,9 +2,11 @@
  * Judging a try in "find a better move" (spec 4.3, A4.2): the move the user played in the game
  * is refused with a word of its own; a move close enough to the best one is accepted (owner's
  * choice: less than TRAINING.acceptDrop win% points lost). The saved pass-2 lines answer at
- * once; any other move needs the engine on the position after it.
+ * once; a try that ends the game is judged by the board; any other move needs the engine on the
+ * position after it.
  */
 import type { Color, Eval, PositionEval } from '../../model/types';
+import { terminalEval } from '../analysis/analyseGame';
 import { forMover } from '../analysis/grade';
 import { winPct } from '../engine/uci';
 import { TRAINING } from '../engine/config';
@@ -24,9 +26,25 @@ export function judgeKnown(
   return line ? judgeByEval(before, line.eval, mover) : undefined;
 }
 
+/**
+ * The verdict when the try ends the game: a mate is always correct, a stalemate is worth a draw.
+ * Not from an eval: on a mated board the engine says "mate 0", which does not say who won.
+ */
+export function judgeEnd(
+  before: PositionEval,
+  fenAfter: string,
+  mover: Color,
+): Verdict | undefined {
+  const end = terminalEval(fenAfter);
+  return end ? judgeWinPct(before, end.winPct, mover) : undefined;
+}
+
 /** The verdict from the eval after the try (White's view): close enough to the best? */
 export function judgeByEval(before: PositionEval, after: Eval, mover: Color): Verdict {
+  return judgeWinPct(before, winPct(after), mover);
+}
+
+function judgeWinPct(before: PositionEval, whiteWinPct: number, mover: Color): Verdict {
   const best = forMover(before.winPct, mover);
-  const tried = forMover(winPct(after), mover);
-  return best - tried < TRAINING.acceptDrop ? 'correct' : 'wrong';
+  return best - forMover(whiteWinPct, mover) < TRAINING.acceptDrop ? 'correct' : 'wrong';
 }

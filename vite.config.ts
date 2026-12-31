@@ -29,7 +29,8 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // A new version waits; src/appUpdate.ts decides when it takes over.
+      registerType: 'prompt',
       includeAssets: ['icons/*.png', 'icons/icon.svg'],
       manifest: {
         name: 'מאמן שחמט',
@@ -57,8 +58,11 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         globIgnores: ['engine/**'],
         navigateFallback: '/index.html',
+        // The first visit is controlled at once, so the engine it downloads is already cached.
+        clientsClaim: true,
         // The isolated lab page must come from the network: the cached index.html has no COOP/COEP.
-        navigateFallbackDenylist: [/^\/lab\/mt\//],
+        // /engine/ has real files to open, not app pages: Stockfish's licence text (About).
+        navigateFallbackDenylist: [/^\/lab\/mt\//, /^\/engine\//],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/engine/'),

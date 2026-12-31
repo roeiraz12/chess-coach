@@ -1,3 +1,7 @@
+import { parseUci } from 'chessops/util';
+import type { NormalMove } from 'chessops/types';
+import golden from '../../../fixtures/lichess-golden.json';
+import { pgnToPositions } from '../../lab/engine/pgn-positions';
 import { positionOf } from '../game/position';
 import { safetyArrows } from './safety';
 
@@ -20,6 +24,36 @@ describe('piece safety', () => {
     // White knight d4 defended by pawn c3, attacked by Black's rook d8. White pawn h4 hanging.
     const fen = '3rk3/8/8/8/3N3P/2P5/8/4K3 w - - 0 1';
     expect(arrows(fen, 'white')).toEqual([]);
+  });
+
+  it('no arrow for a capture that is not legal: the king into a covered piece, a pinned piece', () => {
+    expect(arrows('8/8/8/3k4/4N3/3P4/8/4K3 w - - 0 1', 'white')).toEqual([]);
+    expect(arrows('4k3/4b3/8/6N1/8/8/8/K3R3 w - - 0 1', 'white')).toEqual([]);
+  });
+
+  it('two attackers against one defender: in danger', () => {
+    expect(arrows('3r2k1/3r4/8/3N4/8/8/8/3R2K1 w - - 0 1', 'white')).toEqual([
+      { uci: 'd7d5', brush: 'red' },
+    ]);
+  });
+
+  it('every arrow in the golden games is a legal capture for its side', () => {
+    let count = 0;
+    for (const game of golden.games) {
+      for (const fen of pgnToPositions(game.moves)[0]!.fens) {
+        const pos = positionOf(fen)!;
+        for (const arrow of safetyArrows(pos, pos.turn)) {
+          const { from, to } = parseUci(arrow.uci) as NormalMove;
+          const by = pos.clone();
+          by.turn = pos.board.get(from)!.color;
+          by.epSquare = undefined;
+          expect(by.board.get(to)?.color, `${fen} ${arrow.uci}`).not.toBe(by.turn);
+          expect(by.dests(from).has(to), `${fen} ${arrow.uci}`).toBe(true);
+          count++;
+        }
+      }
+    }
+    expect(count).toBeGreaterThan(100);
   });
 
   it("from the user's side: as Black, the same board reads the other way", () => {

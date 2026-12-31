@@ -14,7 +14,8 @@ export function AppShell() {
     if (typeof Worker === 'undefined') return;
     queueRunner().start();
     // Analyses from before the current grading rules (or from another device) are graded again.
-    void regradeOld();
+    // After an error they stay old, and the next start tries again.
+    regradeOld().catch((e: unknown) => console.warn('grading again failed', e));
   }, []);
   // "Delete all data" in another window: start again from the empty database.
   useEffect(() => reloadOnReset(), []);

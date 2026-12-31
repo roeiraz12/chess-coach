@@ -4,7 +4,7 @@
   align-items: center;
   gap: var(--space-2);
   padding-inline: var(--space-3) var(--space-1);
-  min-block-size: 44px;
+  min-block-size: 48px;
   background: var(--color-bg);
   color: var(--color-text);
   font-size: 0.875rem;
@@ -38,10 +38,13 @@
   position: relative;
   flex: none;
   min-inline-size: 72px;
-  block-size: 36px;
-  border: 0;
-  border-radius: 999px;
+  /* A 48px touch target that looks 36px high: the clear border takes the tap too. */
+  block-size: 48px;
+  border: 0 solid transparent;
+  border-block-width: 6px;
+  border-radius: 18px / 24px; /* inside the clear border: 18px, a full pill */
   background: var(--color-primary);
+  background-clip: padding-box;
   color: var(--color-primary-contrast);
   font-weight: 700;
   font-size: 0.875rem;

@@ -29,8 +29,10 @@ export type NavAction =
   | { type: 'line'; ucis: string[]; fromId?: string }
   | { type: 'backToMain' };
 
-export function initialNav(tree: GameTree, chess960: boolean): NavState {
-  return { tree, chess960, cursor: tree.rootId, free: null };
+/** At the start, or at `cursor` when the game (still) has that move. */
+export function initialNav(tree: GameTree, chess960: boolean, cursor?: string): NavState {
+  const known = cursor !== undefined && tree.nodes[cursor] !== undefined;
+  return { tree, chess960, cursor: known ? cursor : tree.rootId, free: null };
 }
 
 export function nodeOf(s: NavState, id: string): TreeNode | undefined {
@@ -84,7 +86,9 @@ export function navReducer(s: NavState, a: NavAction): NavState {
     case 'goto':
       return nodeOf(s, a.id) ? { ...s, cursor: a.id } : s;
     case 'backToMain':
-      return s.free ? { ...s, cursor: s.free.fromId, free: null } : s;
+      if (!s.free) return s;
+      // From inside the variation: to where it started. Already in the game: stay there.
+      return { ...s, cursor: freeIndex(s) >= 0 ? s.free.fromId : s.cursor, free: null };
     case 'move':
       return playMove(s, a.from, a.to);
     case 'line':

@@ -35,6 +35,8 @@
   display: flex;
   gap: var(--space-2);
   background: var(--color-surface);
+  /* Also covers the card's padding under the buttons, where the rows showed through. */
+  box-shadow: 0 var(--space-4) 0 var(--color-surface);
 }
 
 .close,

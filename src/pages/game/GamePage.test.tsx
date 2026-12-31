@@ -1,14 +1,35 @@
 import 'fake-indexeddb/auto';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { db } from '../../db/db';
+import { createElement } from 'react';
+import { db, DEFAULT_SETTINGS, saveProfile } from '../../db/db';
+import type { BoardProps } from '../../components/Board/Board';
 import { importGames, NO_FILTERS } from '../../services/import/importGames';
 import { lastGameId } from '../../services/game/lastGame';
 import { analyseGame } from '../../services/analysis/analyseGame';
 import type { AnalyseOptions } from '../../services/engine/engineService';
-import type { EngineId, Game } from '../../model/types';
+import type { Color, EngineId, Game } from '../../model/types';
 import { GamePage } from './GamePage';
+
+// The real board, with a look at what the page gives it: jsdom cannot drag a piece.
+const board = vi.hoisted(() => ({ props: undefined as unknown as BoardProps }));
+vi.mock('../../components/Board/Board', async (original) => {
+  const actual = await original<typeof import('../../components/Board/Board')>();
+  return {
+    ...actual,
+    Board: (props: BoardProps) => {
+      board.props = props;
+      return createElement(actual.Board, props);
+    },
+  };
+});
+
+beforeEach(async () => {
+  localStorage.clear();
+  await db.jobs.clear();
+  await db.settings.clear();
+});
 
 const fixtures = import.meta.glob<string>('../../../fixtures/games/*.pgn', {
   query: '?raw',
@@ -42,7 +63,7 @@ const current = () =>
  * Analysed at balanced and deep with a fake engine whose line before 3...Nf6 is
  * `bestFromBefore`; then the game page is opened.
  */
-async function openScholar(bestFromBefore: string[]) {
+async function openScholar(bestFromBefore: string[], userColor: Color | null = 'black', at = '') {
   const before = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3';
   const afterNf6 = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4';
   const now = '2026-12-15T00:00:00.000Z';
@@ -54,7 +75,7 @@ async function openScholar(bestFromBefore: string[]) {
     platform: 'chess.com',
     white: 'them',
     black: 'me',
-    userColor: 'black',
+    userColor,
     result: '1-0',
     date: null,
     speed: 'blitz',
@@ -84,15 +105,21 @@ async function openScholar(bestFromBefore: string[]) {
   await analyseGame({ game, profile: 'balanced', engine, database: db });
   // A finished deeper level too: it must not hide that the chosen level (balanced) is done.
   await analyseGame({ game, profile: 'deep', engine, database: db });
+  return renderScholar(at);
+}
 
+const renderScholar = (at = '') =>
   render(
-    <MemoryRouter initialEntries={['/game/scholar']}>
+    <MemoryRouter initialEntries={[`/game/scholar${at}`]}>
       <Routes>
         <Route path="/game/:id" element={<GamePage />} />
       </Routes>
     </MemoryRouter>,
   );
-}
+
+const closeSummary = async () =>
+  userEvent.click(await screen.findByRole('button', { name: 'סגירה' }));
+const mistakeCard = () => screen.queryByRole('region', { name: 'מה עדיף?' });
 
 describe('game screen', () => {
   it('shows players, moves with variations, and remembers the game', async () => {
@@ -213,5 +240,92 @@ describe('game screen', () => {
     expect(screen.getByRole('tab', { name: 'מסעים' })).toHaveAttribute('aria-selected', 'true');
     expect(current()).toMatch(/h5/);
     expect(screen.getByRole('region', { name: 'מה עדיף?' })).toBeInTheDocument();
+  });
+
+  it('comes back to the same move, without the summary again', async () => {
+    const page = await openScholar(['g7g6', 'h5f3']);
+    await closeSummary();
+    await userEvent.click(screen.getByRole('button', { name: /h5/ }));
+    // A move of the user's own is not kept: the place is where it started.
+    act(() => board.props.onMove('g7', 'g6'));
+    expect(current()).toMatch(/g6/);
+    page.unmount();
+
+    renderScholar();
+    await screen.findByRole('tab', { name: 'סיכום' }); // the analysis is read
+    expect(current()).toMatch(/h5/);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('"to the game" from an exercise opens the position before the mistake, with no summary', async () => {
+    const page = await openScholar(['g7g6', 'h5f3'], 'black', '?ply=5');
+    await screen.findByRole('tab', { name: 'סיכום' });
+    expect(current()).toMatch(/h5/);
+    expect(mistakeCard()).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    page.unmount();
+    renderScholar(); // coming back later: the same place, still no summary
+    await screen.findByRole('tab', { name: 'סיכום' });
+    expect(current()).toMatch(/h5/);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it("the phone's Back button closes the summary and stays in the game", async () => {
+    await openScholar(['g7g6', 'h5f3']);
+    await screen.findByRole('dialog', { name: 'סיכום המשחק' });
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('tab', { name: 'סיכום' })).toBeInTheDocument();
+  });
+
+  it("keeps the answer hidden before a mistake while the user's variation is open", async () => {
+    await openScholar(['g7g6', 'h5f3']);
+    await closeSummary();
+    act(() => board.props.onMove('d2', 'd4'));
+    expect(current()).toMatch(/d4/);
+    expect(screen.getByRole('button', { name: 'חזרה לקו הראשי' })).toBeInTheDocument();
+    // On to the mistake in the game; the variation is still in the list.
+    await userEvent.click(screen.getByRole('button', { name: /h5/ }));
+    expect(screen.getByRole('button', { name: /d4/ })).toBeInTheDocument();
+    expect(mistakeCard()).toHaveTextContent(/שיחקת.*f6/);
+    expect(board.props).toMatchObject({ nextMoveBad: true, bestMove: undefined });
+    expect(screen.queryByRole('button', { name: 'חזרה לקו הראשי' })).toBeNull();
+    // The user's own try there: the mistake's card stays, now about the try.
+    act(() => board.props.onMove('d8', 'e7'));
+    expect(mistakeCard()).toHaveTextContent(/בודק/);
+  });
+
+  it('asks which colour the user played, and shows their mistakes at once', async () => {
+    await openScholar(['g7g6', 'h5f3'], null);
+    await closeSummary();
+    await userEvent.click(screen.getByRole('button', { name: /h5/ }));
+    expect(mistakeCard()).toBeNull();
+    expect(board.props.orientation).toBe('white');
+    const question = screen.getByRole('region', { name: 'באיזה צבע שיחקת?' });
+    await userEvent.click(within(question).getByRole('button', { name: /me/ }));
+
+    await waitFor(() => expect(mistakeCard()).toBeInTheDocument());
+    expect(screen.queryByRole('region', { name: 'באיזה צבע שיחקת?' })).toBeNull();
+    expect(board.props.orientation).toBe('black');
+    expect((await db.games.get('scholar'))!.userColor).toBe('black');
+    await waitFor(() => expect(screen.getAllByTestId('graph-mark')).toHaveLength(1)); // key moment
+  });
+
+  it('analyses only at the level from the settings, not at a guess before they are read', async () => {
+    await saveProfile({ settings: { ...DEFAULT_SETTINGS, analysisProfile: 'fast' } });
+    const id = await openFixture('variations.pgn');
+    expect(await screen.findByText('רמת ניתוח: מהיר')).toBeInTheDocument();
+    await waitFor(async () => expect(await db.jobs.count()).toBeGreaterThan(0));
+    const levels = (await db.jobs.toArray()).filter((j) => j.gameId === id).map((j) => j.profile);
+    expect(levels).toEqual(['fast']);
+  });
+
+  it('gives the board the same legal moves until the position changes', async () => {
+    await openFixture('variations.pgn');
+    const flip = await screen.findByRole('button', { name: /הפוך/ });
+    const { dests } = board.props;
+    await userEvent.click(flip);
+    expect(board.props.orientation).toBe('black');
+    expect(board.props.dests).toBe(dests);
   });
 });

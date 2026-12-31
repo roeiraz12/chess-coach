@@ -7,17 +7,29 @@
  *   already has a complete analysis at any level is not analysed again when the level changes.
  * - A game the user opens jumps to the top, at the level chosen for it (▼▲ on the game screen).
  * - One runner per device: a Web Lock makes sure only one tab analyses.
- * - A job whose analysis failed 3 times is marked failed and skipped. Closing the app mid-job
- *   is not a failure: the job just runs again next time.
+ * - A job whose analysis failed 3 times is marked failed and skipped; every later start of the
+ *   app gives it one more try, up to 10 in all. Closing the app mid-job is not a failure: the
+ *   job just runs again next time.
+ * - Trouble that is not about one game (the engine does not start, the storage fails) counts
+ *   against no game: the queue waits, longer each time, and tries again.
  * - "Stop" pauses the whole queue, on every screen: there is one engine and one stop.
  */
-import { liveQuery } from 'dexie';
+import { INITIAL_FEN } from 'chessops/fen';
+import { Dexie, liveQuery } from 'dexie';
 import { db as defaultDb, getProfile, type ChessCoachDb } from '../../db/db';
 import type { AnalysisJob, AnalysisProfile, Game } from '../../model/types';
-import { engineService, isAbort, type EngineService } from '../engine/engineService';
+import { AbortError, engineService, isAbort, type EngineService } from '../engine/engineService';
+import { loadBook } from '../openings/openings';
 import { analyseGame, type Progress } from './analyseGame';
+import { regradeGame } from './regrade';
 
 export const MAX_ATTEMPTS = 3;
+/** With the one more try at every start of the app: after this many, only opening the game helps. */
+export const MAX_ATTEMPTS_EVER = 10;
+/** The waits after general trouble; the last one repeats. Few enough tries to spare the battery. */
+const TROUBLE_WAITS_MS = [2_000, 15_000, 60_000, 300_000];
+/** The screens hear of the trouble from this try on: the first may pass by itself. */
+const TROUBLE_SHOWN_FROM = 2;
 /** Opened games rank above every background job (background priority = game time in seconds). */
 const TOP = 1e12;
 
@@ -49,37 +61,72 @@ async function appLevel(database: ChessCoachDb): Promise<AnalysisProfile> {
  * Gives every game a job. A game with a complete analysis (any level) gets a job that is already
  * done, so the progress counts come from the small jobs table alone. Waiting background jobs of
  * another level (the setting changed) move to the current level.
+ * One transaction: a game opened at the same moment must not lose its place at the top.
  */
 export async function ensureJobs(database: ChessCoachDb = defaultDb): Promise<number> {
-  const level = await appLevel(database);
-  const games = (await database.games.toArray()).filter(canAnalyse);
-  const jobs = await database.jobs.toArray();
+  const { games, jobs, analyses, settings } = database;
+  return database.transaction('rw', games, jobs, analyses, settings, async () => {
+    const level = await appLevel(database);
+    const all = await jobs.toArray();
+    const stale = all.filter(
+      (j) => j.status === 'queued' && j.priority < TOP && j.profile !== level,
+    );
+    await jobs.bulkDelete(stale.map((j) => j.id));
+    const staleIds = new Set(stale.map((j) => j.id));
+    const hasJob = new Set(all.filter((j) => !staleIds.has(j.id)).map((j) => j.gameId));
+    const without = (await games.toArray()).filter((g) => canAnalyse(g) && !hasJob.has(g.id));
+    if (without.length === 0) return 0;
 
-  const stale = jobs.filter(
-    (j) => j.status === 'queued' && j.priority < TOP && j.profile !== level,
-  );
-  await database.jobs.bulkDelete(stale.map((j) => j.id));
-  const staleIds = new Set(stale.map((j) => j.id));
-  const hasJob = new Set(jobs.filter((j) => !staleIds.has(j.id)).map((j) => j.gameId));
-
-  const complete = new Map<string, AnalysisProfile>();
-  for (const a of await database.analyses.filter((x) => x.status === 'complete').toArray()) {
-    complete.set(a.gameId, a.profile);
-  }
-
-  const missing: AnalysisJob[] = [];
-  for (const game of games) {
-    if (hasJob.has(game.id)) continue;
-    const done = complete.get(game.id);
-    const job = newJob(game.id, done ?? level, backgroundPriority(game));
-    if (done) job.status = 'done';
-    missing.push(job);
-  }
-  await database.jobs.bulkPut(missing);
-  return missing.filter((j) => j.status === 'queued').length;
+    // Analyses are big: only those of games without a job are read, one at a time.
+    const complete = new Map<string, AnalysisProfile>();
+    await analyses
+      .where('gameId')
+      .anyOf(without.map((g) => g.id))
+      .each((a) => {
+        if (a.status === 'complete') complete.set(a.gameId, a.profile);
+      });
+    const missing = without.map((game) => {
+      const done = complete.get(game.id);
+      const job = newJob(game.id, done ?? level, backgroundPriority(game));
+      if (done) job.status = 'done';
+      return job;
+    });
+    await jobs.bulkPut(missing);
+    return missing.filter((j) => j.status === 'queued').length;
+  });
 }
 
-/** The opened game goes first, at the level chosen for it. */
+/**
+ * Once at every start of the app:
+ * - Failed jobs get one more try (what failed may work today), up to MAX_ATTEMPTS_EVER.
+ * - Older versions asked for Balanced before they knew the level in the settings: a waiting
+ *   Balanced job, put in just before the same game's job at that level, is not wanted. (One the
+ *   user chose with ▼▲ came after it.)
+ */
+export async function tidyJobs(database: ChessCoachDb = defaultDb): Promise<void> {
+  await database.transaction('rw', database.jobs, database.settings, async () => {
+    const level = await appLevel(database);
+    const jobs = await database.jobs.toArray();
+    const failed = jobs.filter((j) => j.status === 'failed' && j.attempts < MAX_ATTEMPTS_EVER);
+    await database.jobs.bulkPut(failed.map((j) => ({ ...j, status: 'queued' as const })));
+
+    if (level === 'balanced') return;
+    const atLevel = new Map(jobs.filter((j) => j.profile === level).map((j) => [j.gameId, j]));
+    const unwanted = jobs.filter((j) => {
+      if (j.profile !== 'balanced' || j.priority < TOP) return false;
+      if (j.status !== 'queued' && j.status !== 'running') return false; // none runs yet at a start
+      const after = (atLevel.get(j.gameId)?.priority ?? 0) - j.priority;
+      return after >= 0 && after < 5_000;
+    });
+    await database.jobs.bulkDelete(unwanted.map((j) => j.id));
+  });
+}
+
+/**
+ * The opened game goes first, at the level chosen for it. Returns its priority, or undefined
+ * when there is nothing to analyse. A finished job counts only with a complete analysis at this
+ * level: a transfer file, for one, could finish jobs whose analysis was at another level.
+ */
 export async function enqueueOpened(
   game: Game,
   level: AnalysisProfile,
@@ -87,18 +134,28 @@ export async function enqueueOpened(
 ): Promise<number | undefined> {
   if (!canAnalyse(game)) return undefined;
   const priority = TOP + Date.now();
-  await database.transaction('rw', database.jobs, async () => {
+  return database.transaction('rw', database.jobs, database.analyses, async () => {
     const old = await database.jobs.get(jobId(game.id, level));
-    if (old?.status === 'done') return;
+    const complete = await database.analyses
+      .where({ gameId: game.id, profile: level })
+      .filter((a) => a.status === 'complete')
+      .count();
+    if (complete > 0) {
+      if (old?.status !== 'done') {
+        await database.jobs.put({ ...(old ?? newJob(game.id, level, priority)), status: 'done' });
+      }
+      return undefined;
+    }
     // Opening again gives a failed job a fresh start.
+    const fresh = old?.status === 'failed' || old?.status === 'done';
     await database.jobs.put({
       ...(old ?? newJob(game.id, level, priority)),
       priority,
       status: old?.status === 'running' ? 'running' : 'queued',
-      attempts: old?.status === 'failed' ? 0 : (old?.attempts ?? 0),
+      attempts: fresh ? 0 : (old?.attempts ?? 0),
     });
+    return priority;
   });
-  return priority;
 }
 
 /** The next job to run: highest priority first. A job left "running" by a closed app runs again. */
@@ -140,6 +197,8 @@ export interface QueueState {
   paused: boolean;
   /** The job the engine works on now, and how far it is. */
   current: { gameId: string; profile: AnalysisProfile; progress: Progress | null } | null;
+  /** The engine does not start, or the storage fails: nothing is analysed for now. */
+  trouble: boolean;
 }
 
 const PAUSED_KEY = 'chess-coach:queue-paused';
@@ -152,7 +211,7 @@ function readPaused(): boolean {
   }
 }
 
-let state: QueueState = { paused: readPaused(), current: null };
+let state: QueueState = { paused: readPaused(), current: null, trouble: false };
 const listeners = new Set<() => void>();
 
 function setState(change: Partial<QueueState>) {
@@ -170,11 +229,31 @@ export const queueStore = {
 
 // ---------------------------------------------------------------------------
 
+/** Trouble that is not about the game being analysed. */
+class GeneralTrouble extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = 'GeneralTrouble';
+  }
+}
+
+/** The work, or an AbortError as soon as the signal says stop. */
+function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(new AbortError());
+    if (signal.aborted) abort();
+    signal.addEventListener('abort', abort);
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+  });
+}
+
 export interface RunnerOptions {
   database?: ChessCoachDb;
   engine?: Pick<EngineService, 'engineId' | 'analyse'>;
   /** Web Locks: one tab analyses. Absent (tests, old browsers): run without a lock. */
   locks?: LockManager;
+  /** Waits after general trouble (tests use short ones). */
+  troubleWaitsMs?: number[];
 }
 
 /**
@@ -185,6 +264,11 @@ export class QueueRunner {
   private database: ChessCoachDb;
   private engine: Pick<EngineService, 'engineId' | 'analyse'>;
   private locks?: LockManager;
+  private troubleWaitsMs: number[];
+  /** General troubles in a row, since something last worked. */
+  private troubles = 0;
+  /** The games or the level changed: jobs may be missing. */
+  private checkJobs = true;
   private stopped = true;
   private wake: (() => void) | null = null;
   private woken = false;
@@ -197,17 +281,26 @@ export class QueueRunner {
     this.database = options.database ?? defaultDb;
     this.engine = options.engine ?? engineService();
     this.locks = options.locks;
+    this.troubleWaitsMs = options.troubleWaitsMs ?? TROUBLE_WAITS_MS;
   }
 
   start() {
     if (!this.stopped) return;
     this.stopped = false;
-    // New or restored games, or a new level in the settings → jobs.
-    const sub = liveQuery(async () => [
-      await this.database.games.count(),
-      await appLevel(this.database),
-    ]).subscribe({
-      next: () => void ensureJobs(this.database).then(() => this.poke()),
+    this.checkJobs = true;
+    // New or restored games, or a new level in the settings → jobs. The query runs after every
+    // write to a game (a name, an accuracy): only a change in which games there are counts.
+    let seen: string | undefined;
+    const sub = liveQuery(async () => {
+      const ids = (await this.database.games.toArray()).filter(canAnalyse).map((g) => g.id);
+      return `${await appLevel(this.database)} ${ids.join(' ')}`;
+    }).subscribe({
+      next: (now) => {
+        if (now === seen) return;
+        seen = now;
+        this.checkJobs = true;
+        this.signal();
+      },
       error: () => undefined,
     });
     // The app may be open twice (a browser tab and the installed app). Only one window runs the
@@ -216,14 +309,25 @@ export class QueueRunner {
       if (e.key === PAUSED_KEY) this.applyPaused(e.newValue === '1');
     };
     const hasWindow = typeof window !== 'undefined';
+    // The engine's file may load now.
+    const onOnline = () => {
+      if (this.troubles > 0) this.signal();
+    };
     if (hasWindow) window.addEventListener('storage', onStorage);
+    if (hasWindow) window.addEventListener('online', onOnline);
+    const waitForLock = new AbortController();
     this.unsubscribe = () => {
+      waitForLock.abort(); // stop() must not wait for the window that runs the queue
       sub.unsubscribe();
       if (hasWindow) window.removeEventListener('storage', onStorage);
+      if (hasWindow) window.removeEventListener('online', onOnline);
     };
     const run = () => this.loop();
     this.loopDone = this.locks
-      ? this.locks.request('chess-coach-analysis', run).then(() => undefined)
+      ? this.locks.request('chess-coach-analysis', { signal: waitForLock.signal }, run).then(
+          () => undefined,
+          () => undefined,
+        )
       : run();
   }
 
@@ -245,7 +349,9 @@ export class QueueRunner {
     this.applyPaused(true);
   }
 
+  /** Goes on after a stop, or tries again now after trouble. */
   resume() {
+    this.clearTrouble();
     try {
       localStorage.removeItem(PAUSED_KEY);
     } catch {
@@ -269,16 +375,18 @@ export class QueueRunner {
   }
 
   /**
-   * Waits for a wake-up. A wake-up that came while the loop was busy (reading the next job) is
-   * remembered in `woken`, so it is not lost.
+   * Waits for a wake-up, or for the time to pass. A wake-up that came while the loop was busy
+   * (reading the next job) is remembered in `woken`, so it is not lost.
    */
-  private sleep(): Promise<void> {
+  private sleep(ms?: number): Promise<void> {
     if (this.woken || this.stopped) {
       this.woken = false;
       return Promise.resolve();
     }
     return new Promise((resolve) => {
+      const timer = ms === undefined ? undefined : setTimeout(() => this.wake?.(), ms);
       this.wake = () => {
+        clearTimeout(timer);
         this.wake = null;
         resolve();
       };
@@ -290,43 +398,112 @@ export class QueueRunner {
     else this.woken = true;
   }
 
+  private clearTrouble() {
+    this.troubles = 0;
+    if (state.trouble) setState({ trouble: false });
+  }
+
+  /**
+   * Never ends by an error: whatever goes wrong here is not about one game (runJob deals with
+   * those), so the loop waits and goes on. Otherwise one storage error would stop the queue
+   * until the app is reloaded.
+   */
   private async loop(): Promise<void> {
+    let tidy = false;
     while (!this.stopped) {
       this.woken = false;
-      const job = state.paused ? undefined : await nextJob(this.database);
-      if (!job) {
-        await this.sleep();
-        continue;
+      try {
+        if (!tidy) {
+          await tidyJobs(this.database);
+          tidy = true;
+        }
+        if (this.checkJobs) {
+          this.checkJobs = false;
+          await ensureJobs(this.database).catch((e: unknown) => {
+            this.checkJobs = true;
+            throw e;
+          });
+        }
+        const job = state.paused ? undefined : await nextJob(this.database);
+        // A stop, or a game opened, while the next job was read: look again.
+        if (this.woken || this.stopped || (job && state.paused)) continue;
+        if (!job) {
+          if (!state.paused) this.clearTrouble(); // the storage answers, and nothing waits
+          await this.sleep();
+          continue;
+        }
+        await this.runJob(job);
+      } catch (e) {
+        console.warn('analysis queue: trouble, waiting', e);
+        const waits = this.troubleWaitsMs;
+        const wait = waits[Math.min(this.troubles, waits.length - 1)];
+        this.troubles++;
+        if (this.troubles >= TROUBLE_SHOWN_FROM) setState({ trouble: true });
+        await this.sleep(wait);
       }
-      await this.runJob(job);
     }
   }
 
+  /**
+   * Runs one job. Throws only for general trouble; what is about this game is written on the job.
+   */
   private async runJob(job: AnalysisJob) {
     const { database } = this;
-    const game = await database.games.get(job.gameId);
-    if (!game || !canAnalyse(game)) {
-      await database.jobs.delete(job.id);
-      return;
-    }
-    // Only a real error counts as a try: closing the app mid-job just runs it again.
-    await database.jobs.update(job.id, { status: 'running', startedAt: new Date().toISOString() });
+    // Before the first await: a stop or a more urgent game that comes from here on is heard.
     const controller = new AbortController();
+    const { signal } = controller;
     this.currentAbort = controller;
     this.currentPriority = job.priority;
-    setState({ current: { gameId: game.id, profile: job.profile, progress: null } });
+    let engineFailed = false;
     try {
+      const game = await database.games.get(job.gameId);
+      if (!game || !canAnalyse(game)) {
+        await database.jobs.delete(job.id);
+        return;
+      }
+      // Only a real error counts as a try: closing the app mid-job just runs it again.
+      await database.jobs.update(job.id, {
+        status: 'running',
+        startedAt: new Date().toISOString(),
+      });
+      setState({ current: { gameId: game.id, profile: job.profile, progress: null } });
+      /** The engine must start and the book must load for any game at all. */
+      const needed = <T>(work: Promise<T>) =>
+        abortable(work, signal).catch((e: unknown) => {
+          throw isAbort(e) ? e : new GeneralTrouble(e);
+        });
+      await needed(loadBook());
       await analyseGame({
         game,
         profile: job.profile,
-        engine: this.engine,
+        engine: {
+          engineId: () => needed(this.engine.engineId()),
+          analyse: (fen, options) =>
+            this.engine.analyse(fen, options).catch((e: unknown) => {
+              engineFailed = !isAbort(e);
+              throw e;
+            }),
+        },
         // Opened games are what the screen waits for.
         priority: job.priority >= TOP ? 'foreground' : 'background',
-        signal: controller.signal,
+        signal,
         database,
-        onProgress: (progress) =>
-          setState({ current: { gameId: game.id, profile: job.profile, progress } }),
+        onProgress: (progress) => {
+          this.clearTrouble(); // a position was analysed and saved: all works
+          setState({ current: { gameId: game.id, profile: job.profile, progress } });
+          // The user said which color was theirs, or deleted the game: start again from the
+          // saved positions with the game as it is now.
+          void database.games.get(game.id).then(
+            (now) => {
+              if (!now || !canAnalyse(now) || now.userColor !== game.userColor) controller.abort();
+            },
+            () => undefined, // the next save meets the same error
+          );
+        },
       });
+      // The same, during the last position.
+      const now = await database.games.get(game.id);
+      if (now && now.userColor !== game.userColor) await regradeGame(game.id, database);
       await database.jobs.update(job.id, { status: 'done', finishedAt: new Date().toISOString() });
       // The game is analysed: a waiting background job at another level is no longer needed.
       await database.jobs
@@ -335,10 +512,13 @@ export class QueueRunner {
         .filter((j) => j.status === 'queued' && j.priority < TOP)
         .delete();
     } catch (e) {
-      if (isAbort(e)) {
-        // Paused or overtaken: back in the queue.
+      const general = !isAbort(e) && (await this.isGeneral(e, engineFailed, signal));
+      if (general || isAbort(e) || signal.aborted) {
+        // Paused, overtaken, or nothing to do with this game: back in the queue.
         await database.jobs.update(job.id, { status: 'queued' });
+        if (general) throw e;
       } else {
+        this.clearTrouble(); // only this game fails
         const attempts = job.attempts + 1;
         await database.jobs.update(job.id, {
           attempts,
@@ -350,6 +530,18 @@ export class QueueRunner {
       this.currentAbort = null;
       this.currentPriority = -Infinity;
       setState({ current: null });
+    }
+  }
+
+  /** Is the error about more than this game? An engine that failed is tried on the start position. */
+  private async isGeneral(e: unknown, engineFailed: boolean, signal: AbortSignal) {
+    if (e instanceof GeneralTrouble || e instanceof Dexie.DexieError) return true;
+    if (!engineFailed) return false;
+    try {
+      await this.engine.analyse(INITIAL_FEN, { nodes: 1, priority: 'background', signal });
+      return false;
+    } catch (again) {
+      return !isAbort(again);
     }
   }
 }

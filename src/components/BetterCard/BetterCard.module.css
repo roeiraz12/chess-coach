@@ -47,7 +47,8 @@
   color: #c4302b;
 }
 
-.message[data-kind='checking'] {
+.message[data-kind='checking'],
+.message[data-kind='failed'] {
   color: var(--color-text-muted);
 }
 

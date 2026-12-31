@@ -10,16 +10,15 @@ import { useMoveSound } from '../../hooks/useMoveSound';
 import { t } from '../../i18n/t';
 import type {
   Game,
-  GameAnalysis,
+  MoveNotation,
   ReviewResult,
   TrainingItem,
   TrainingSession,
 } from '../../model/types';
-import { LEVEL_ORDER } from '../../services/engine/config';
 import { currentNode, initialNav, navReducer, nextNode } from '../../services/game/gameNav';
 import { destsOf, isCheck, turnOf } from '../../services/game/position';
 import { parseGames } from '../../services/pgn/parse';
-import { mainline, type GameTree } from '../../services/pgn/tree';
+import { mainline, type GameTree, type TreeNode } from '../../services/pgn/tree';
 import {
   advance,
   DEFAULT_DAILY_LIMIT,
@@ -32,7 +31,7 @@ import { hintsFor } from '../../services/training/hints';
 import { REVIEW_RESULT, saveTraining } from '../../services/training/store';
 import { makeSquare } from 'chessops/util';
 import { useExercise } from '../game/useExercise';
-import { betterMoveOf, exerciseExplanation } from '../game/mistake';
+import { exerciseExplanation, mistakeExercise, type MistakeExercise } from '../game/mistake';
 import controls from '../../components/controls.module.css';
 import pageStyles from '../Page.module.css';
 import styles from './TrainPage.module.css';
@@ -111,6 +110,7 @@ interface ExerciseProps {
 
 /** Reads the item, its game and the game's analysis; the board waits until they are there. */
 function SessionExercise(props: ExerciseProps) {
+  const notation = useProfile()?.settings.moveNotation ?? 'figurine';
   // One query for all three, so the board never sees an item with another game's analysis.
   const data = useLiveQuery(async () => {
     const item = (await db.trainingItems.get(props.itemId)) ?? null;
@@ -121,15 +121,27 @@ function SessionExercise(props: ExerciseProps) {
   const item = data?.item;
   const game = data?.game;
   const analyses = data?.analyses;
+  const pgn = game?.pgnOriginal;
   const tree = useMemo<GameTree | null>(() => {
-    if (!game) return null;
-    const [parsed] = parseGames(game.pgnOriginal);
+    if (!pgn) return null;
+    const [parsed] = parseGames(pgn);
     return parsed?.ok ? parsed.tree : null;
-  }, [game]);
-  // The deepest finished analysis that has this mistake.
-  const analysis = analyses
-    ?.filter((a) => a.status === 'complete' && a.moves[(item?.sourcePly ?? 0) - 1])
-    .sort((a, b) => LEVEL_ORDER.indexOf(b.profile) - LEVEL_ORDER.indexOf(a.profile))[0];
+  }, [pgn]);
+  const line = useMemo(() => tree && mainline(tree), [tree]);
+  const ply = item?.sourcePly;
+  const mistake = useMemo(
+    () =>
+      item && line && analyses && ply !== undefined
+        ? mistakeExercise({
+            item: { solutionUci: item.solutionUci, sourcePly: ply },
+            line,
+            analyses,
+            notation,
+            chess960: game?.variant === 'chess960',
+          })
+        : undefined,
+    [item, line, analyses, ply, notation, game?.variant],
+  );
 
   const header = (skipLabel: string, onClick: () => void) => (
     <div className={styles.header}>
@@ -144,7 +156,7 @@ function SessionExercise(props: ExerciseProps) {
   );
 
   if (!data) return <p className={pageStyles.muted}>{t('common.loading')}</p>;
-  if (!item || !game || !tree || !analysis || item.sourcePly === undefined)
+  if (!item || !game || !tree || !line || !mistake || ply === undefined)
     return (
       <section className={styles.page} data-training>
         {header(t('train.skip'), props.onSkip)}
@@ -154,10 +166,13 @@ function SessionExercise(props: ExerciseProps) {
   return (
     <ExerciseBoard
       {...props}
-      item={item as TrainingItem & { sourcePly: number }}
+      item={item}
+      ply={ply}
       game={game}
       tree={tree}
-      analysis={analysis}
+      line={line}
+      mistake={mistake}
+      notation={notation}
       header={header}
     />
   );
@@ -165,9 +180,12 @@ function SessionExercise(props: ExerciseProps) {
 
 function ExerciseBoard({
   item,
+  ply,
   game,
   tree,
-  analysis,
+  line,
+  mistake,
+  notation,
   header,
   last,
   answered,
@@ -175,26 +193,30 @@ function ExerciseBoard({
   onNext,
   onSkip,
 }: ExerciseProps & {
-  item: TrainingItem & { sourcePly: number };
+  item: TrainingItem;
+  /** The mistake's ply on the main line. */
+  ply: number;
   game: Game;
   tree: GameTree;
-  analysis: GameAnalysis;
+  line: TreeNode[];
+  mistake: MistakeExercise;
+  notation: MoveNotation;
   header: (label: string, onClick: () => void) => React.ReactNode;
 }) {
   const profile = useProfile();
-  const notation = profile?.settings.moveNotation ?? 'figurine';
   const chess960 = game.variant === 'chess960';
-  const line = mainline(tree);
-  const ply = item.sourcePly;
+  const fromFen = line[ply - 1]!.fen;
+  const { before, better, graded } = mistake;
   const [nav, dispatch] = useReducer(navReducer, null, () => initialNav(tree, chess960));
-  const positionAt = (p: number) => analysis.positions[p];
-  const move = analysis.moves[ply - 1];
   const exercise = useExercise({
     nav,
     dispatch,
-    before: () => positionAt(ply - 1),
+    before: () => before,
     playedUci: (mistakeId) => tree.nodes[mistakeId]?.uci ?? '',
     onResult: (_, result, hints, tries) => {
+      // Only the first result counts (owner's choice, ADR-0015): "try again", and coming back to
+      // an exercise that has a result, are practice.
+      if (answered) return;
       void saveTraining({
         game,
         mistakePly: ply,
@@ -217,30 +239,28 @@ function ExerciseBoard({
   const node = currentNode(nav);
   useMoveSound(node, profile?.settings.sounds ?? true);
   const ex = exercise.state;
-  const better = betterMoveOf({
-    line,
-    ply,
-    move,
-    userColor: game.userColor,
-    notation,
-    chess960,
-  });
-  const hints = hintsFor(line[ply - 1]!.fen, positionAt(ply - 1)!);
+  const hints = useMemo(() => hintsFor(fromFen, before), [fromFen, before]);
+  // Same position → same Map: a new one on every render would make the board set itself up again.
+  const dests = useMemo(() => destsOf(node.fen, chess960), [node.fen, chess960]);
   const trying = ex?.phase === 'trying';
   const next = nextNode(nav);
   const inFree = nav.free?.nodes.some((n) => n.id === nav.cursor) ?? false;
-  const explanation =
-    ex?.phase === 'done'
-      ? exerciseExplanation({
-          line,
-          ply,
-          move,
-          evalBefore: positionAt(ply - 1),
-          evalAfter: positionAt(ply),
-          notation,
-          chess960,
-        })
-      : undefined;
+  const done = ex?.phase === 'done';
+  const explanation = useMemo(
+    () =>
+      done && graded
+        ? exerciseExplanation({
+            line,
+            ply,
+            move: graded.move,
+            evalBefore: before,
+            evalAfter: graded.after,
+            notation,
+            chess960,
+          })
+        : undefined,
+    [done, graded, line, ply, before, notation, chess960],
+  );
   // Before an answer "skip" (back tomorrow); after it "next" (lesson 25).
   const headerButton = answered
     ? header(last ? t('train.finish') : t('train.next'), onNext)
@@ -252,10 +272,10 @@ function ExerciseBoard({
       <div className={styles.boardBox} dir="ltr">
         <Board
           fen={node.fen}
-          orientation={game.userColor ?? turnOf(line[ply - 1]!.fen)}
+          orientation={turnOf(fromFen)}
           turnColor={turnOf(node.fen)}
           check={isCheck(node.fen)}
-          dests={destsOf(node.fen, chess960)}
+          dests={dests}
           lastMove={node.uci || undefined}
           // The mistake as a red arrow while trying (lesson 4); the answer stays hidden.
           nextMove={trying && next && !inFree ? next.uci : undefined}
@@ -283,7 +303,7 @@ function ExerciseBoard({
           }}
         />
       </div>
-      {ex && better ? (
+      {ex ? (
         ex.phase === 'trying' ? (
           <BetterCard
             {...better}
@@ -307,7 +327,7 @@ function ExerciseBoard({
             onBack={onNext}
             backLabel={last ? t('train.finish') : t('train.nextExercise')}
             extra={
-              <Link to={`/game/${game.id}`} className={controls.secondary}>
+              <Link to={`/game/${game.id}?ply=${ply - 1}`} className={controls.secondary}>
                 {t('train.toGame')}
               </Link>
             }

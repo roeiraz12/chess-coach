@@ -1,11 +1,16 @@
 import 'fake-indexeddb/auto';
 import { ChessCoachDb, liveGames } from '../../db/db';
 import { parseInWorker } from '../pgn/parseInWorker';
-import type { ImportFilters } from '../../model/types';
+import type { GameAnalysis, ImportFilters, PositionEval } from '../../model/types';
+import { deriveAnalysis } from '../analysis/analyseGame';
+import { ALGORITHM_VERSION } from '../engine/config';
+import { parseGames } from '../pgn/parse';
+import { mainline } from '../pgn/tree';
 import {
   fillUserColors,
   importGames,
   NO_FILTERS,
+  setUserColor,
   suggestUsername,
   type ImportOptions,
 } from './importGames';
@@ -122,16 +127,53 @@ describe('importGames', () => {
     expect(r3.items.map((i) => i.outcome)).toEqual(['skipped', 'imported']);
   });
 
-  it('brings back a deleted game on re-import', async () => {
+  it('brings back a deleted game when it is pasted alone', async () => {
     const db = freshDb();
     const text = read('chesscom-single.pgn');
     const { items } = await importGames(text, opts(), db);
     await db.games.update(items[0]!.gameId!, { deletedAt: '2026-12-13T10:00:00.000Z' });
     expect(await liveGames(db)).toHaveLength(0);
 
-    const again = await importGames(text, opts(), db);
+    const again = await importGames(text, opts({ source: 'paste' }), db);
     expect(again.items[0]).toMatchObject({ outcome: 'imported', restored: true });
     expect(await liveGames(db)).toHaveLength(1);
+  });
+
+  it.each(['chesscom', 'file', 'paste'] as const)(
+    'leaves deleted games deleted when many are imported (%s)',
+    async (source) => {
+      const db = freshDb();
+      const text = read('multi.pgn');
+      const { items } = await importGames(text, opts(), db);
+      await db.games.update(items[1]!.gameId!, { deletedAt: '2026-12-13T10:00:00.000Z' });
+
+      const again = await importGames(text, opts({ source }), db);
+      expect(again.items[1]).toMatchObject({ outcome: 'skipped', reason: 'deleted' });
+      expect(again.batch.counts).toEqual({ imported: 0, duplicates: 2, errors: 0, skipped: 1 });
+      expect(await liveGames(db)).toHaveLength(2);
+    },
+  );
+
+  it('asks for persistent storage on every import until it is granted', async () => {
+    const persist = vi.fn(async () => false);
+    const persisted = vi.fn(async () => false);
+    Object.defineProperty(navigator, 'storage', {
+      value: { persist, persisted },
+      configurable: true,
+    });
+    try {
+      const db = freshDb();
+      await importGames(read('chesscom-single.pgn'), opts(), db);
+      await vi.waitFor(() => expect(persist).toHaveBeenCalledTimes(1));
+      await importGames(read('short-game.pgn'), opts(), db);
+      await vi.waitFor(() => expect(persist).toHaveBeenCalledTimes(2));
+      persisted.mockResolvedValue(true);
+      await importGames(read('multi.pgn'), opts(), db);
+      await vi.waitFor(() => expect(persisted).toHaveBeenCalledTimes(3));
+      expect(persist).toHaveBeenCalledTimes(2);
+    } finally {
+      Reflect.deleteProperty(navigator, 'storage');
+    }
   });
 
   it('marks a game repeated inside one text as a duplicate', async () => {
@@ -165,6 +207,63 @@ describe('importGames', () => {
     const db = freshDb();
     const r = await importGames(read('chess960-chesscom.pgn'), opts({ filters: NO_FILTERS }), db);
     expect(r.batch.counts.imported).toBe(1);
+  });
+});
+
+describe('the user color becomes known after the analysis', () => {
+  /** Black drops from an equal game to a lost one with 3... Nf6. */
+  const PGN = '[White "w"]\n[Black "coach_tester"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0';
+  const position = (ply: number, winPct: number, bestUci: string | null): PositionEval => ({
+    ply,
+    bestUci,
+    lineUci: bestUci ? [bestUci] : [],
+    eval: ply === 7 ? { kind: 'mate', value: 0 } : { kind: 'cp', value: winPct > 90 ? 900 : 20 },
+    winPct,
+    depth: 10,
+  });
+  const positions = [
+    ...['e2e4', 'e7e5', 'g1f3', 'g8f6', 'g1f3', 'g7g6'].map((uci, ply) => position(ply, 52, uci)),
+    position(6, 97, 'h5f7'),
+    position(7, 100, null),
+  ];
+
+  async function analysedWithoutColor(db: ChessCoachDb) {
+    const { items } = await importGames(PGN, opts({ username: null, source: 'paste' }), db);
+    const gameId = items[0]!.gameId!;
+    const [parsed] = parseGames(PGN);
+    const line = mainline(parsed!.ok ? parsed!.tree : (null as never));
+    const record = {
+      id: 'a1',
+      gameId,
+      profile: 'balanced',
+      status: 'complete',
+      nodesPerPosition: 200000,
+      algorithmVersion: ALGORITHM_VERSION,
+      positions,
+      updatedAt: '2026-12-20T00:00:00.000Z',
+    } as unknown as GameAnalysis;
+    await db.analyses.put(deriveAnalysis(record, line, null));
+    expect((await db.analyses.get('a1'))!.keyMomentPlies).toEqual([]);
+    return gameId;
+  }
+
+  it('choosing a color derives the key moments at once', async () => {
+    const db = freshDb();
+    const gameId = await analysedWithoutColor(db);
+    await setUserColor(gameId, 'black', db);
+    expect((await db.games.get(gameId))!.userColor).toBe('black');
+    const analysis = (await db.analyses.get('a1'))!;
+    expect(analysis.keyMomentPlies).toEqual([6]);
+    expect(analysis.algorithmVersion).toBe(ALGORITHM_VERSION);
+  });
+
+  it('saving the username does the same for its games', async () => {
+    const db = freshDb();
+    await analysedWithoutColor(db);
+    expect(await fillUserColors('coach_tester', db)).toBe(1);
+    await vi.waitFor(async () =>
+      expect((await db.analyses.get('a1'))!.keyMomentPlies).toEqual([6]),
+    );
   });
 });
 

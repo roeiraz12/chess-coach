@@ -25,8 +25,11 @@ export function ImportSummary({ result, onMore }: { result: ImportResult; onMore
   const { counts } = result.batch;
   const total = counts.imported + counts.duplicates + counts.skipped + counts.errors;
   const excluded = result.items.filter((i) => i.outcome === 'imported' && i.excluded).length;
-  const restored = result.items.filter((i) => i.restored).length;
-  const problems = result.items.filter((i) => i.outcome === 'error' || i.outcome === 'skipped');
+  // Deleted games get one line together: their number is all there is to say.
+  const deleted = result.items.filter((i) => i.reason === 'deleted').length;
+  const problems = result.items.filter(
+    (i) => i.outcome === 'error' || (i.outcome === 'skipped' && i.reason !== 'deleted'),
+  );
 
   const lines: { key: StringKey; value: number }[] = [
     { key: 'summary.imported', value: counts.imported },
@@ -49,7 +52,7 @@ export function ImportSummary({ result, onMore }: { result: ImportResult; onMore
         ))}
       </dl>
       {excluded > 0 && <p className={styles.note}>{t('summary.excluded', { count: excluded })}</p>}
-      {restored > 0 && <p className={styles.note}>{t('summary.restored', { count: restored })}</p>}
+      {deleted > 0 && <p className={styles.note}>{t('import.deleted', { count: deleted })}</p>}
       {/* Lesson 20: the analysis runs only while the app is on screen. */}
       {counts.imported > 0 && (
         <div className={styles.analysis}>

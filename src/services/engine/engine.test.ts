@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EngineService, isAbort } from './engineService';
-import type { UciTransport } from './uci';
+import { workerTransport, type UciTransport } from './uci';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
@@ -8,6 +8,8 @@ const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
 interface FakeOptions {
   /** Never answer "go": simulates a stuck engine. */
   hang?: boolean;
+  /** Receives the function that makes this engine crash, as a Worker's error event does. */
+  onReady?: (crash: () => void) => void;
 }
 
 /** A pretend Stockfish: answers every search with score cp 30 for the side to move. */
@@ -39,6 +41,9 @@ function fakeEngine(log: string[], options: FakeOptions = {}): UciTransport {
     },
     onLine(l) {
       listener = l;
+    },
+    onError(l) {
+      options.onReady?.(() => l(new Error('engine crashed')));
     },
     terminate() {
       log.push('(terminated)');
@@ -112,5 +117,50 @@ describe('EngineService', () => {
     expect(log).toContain('(terminated)');
     await expect(service.analyse(START, { nodes: 1 })).resolves.toBeDefined();
     expect(starts).toBe(2);
+  });
+
+  it('fails a search at once when the engine crashes, and starts a new engine for the next', async () => {
+    const crash: (() => void)[] = [];
+    const log: string[] = [];
+    // The first engine never answers; the timeout is the real one (2 minutes).
+    const service = new EngineService(() =>
+      fakeEngine(log, { hang: crash.length === 0, onReady: (c) => crash.push(c) }),
+    );
+    const search = service.analyse(START, { nodes: 1 });
+    await vi.waitFor(() => expect(log).toContain('go nodes 1'));
+    crash[0]!();
+    await expect(search).rejects.toThrow('engine crashed');
+    await expect(service.analyse(START, { nodes: 1 })).resolves.toBeDefined();
+    expect(crash).toHaveLength(2);
+  });
+
+  it('starts a new engine when the old one died between two searches', async () => {
+    const crash: (() => void)[] = [];
+    const service = new EngineService(() => fakeEngine([], { onReady: (c) => crash.push(c) }));
+    await service.analyse(START, { nodes: 1 });
+    crash[0]!();
+    await expect(service.analyse(START, { nodes: 1 })).resolves.toBeDefined();
+    expect(crash).toHaveLength(2);
+  });
+
+  it('lets go of a running search at once when it is aborted', async () => {
+    const log: string[] = [];
+    const service = new EngineService(() => fakeEngine(log, { hang: true }));
+    const controller = new AbortController();
+    const search = service.analyse(START, { nodes: 1, signal: controller.signal });
+    await vi.waitFor(() => expect(log).toContain('go nodes 1'));
+    controller.abort();
+    await expect(search).rejects.toSatisfy(isAbort);
+  });
+});
+
+describe('workerTransport', () => {
+  it('reports a worker that could not load or run, and a message it could not read', () => {
+    const worker = { postMessage: vi.fn(), terminate: vi.fn() } as unknown as Worker;
+    const errors: string[] = [];
+    workerTransport(worker).onError!((e) => errors.push(e.message));
+    worker.onerror!(new ErrorEvent('error', { message: 'out of memory' }));
+    worker.onmessageerror!(new MessageEvent('messageerror'));
+    expect(errors).toEqual(['out of memory', 'engine sent an unreadable message']);
   });
 });

@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { db, getProfile, saveProfile } from '../../db/db';
@@ -48,6 +48,18 @@ describe('settings page', () => {
     expect((await getProfile()).settings.sounds).toBe(false);
     await userEvent.click(on);
     await waitFor(async () => expect((await getProfile()).settings.sounds).toBe(true));
+  });
+
+  it('leaves bot games out of the profile unless asked', async () => {
+    renderPage();
+    const group = await screen.findByRole('group', { name: 'פרופיל: לכלול משחקים מול בוט' });
+    const yes = within(group).getByRole('button', { name: 'כן' });
+    expect(within(group).getByRole('button', { name: 'לא' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await userEvent.click(yes);
+    await waitFor(async () => expect((await getProfile()).settings.profileIncludesBots).toBe(true));
   });
 
   it('deletes all data only after the second tap', async () => {

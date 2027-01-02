@@ -4,6 +4,7 @@ import { ChesscomError, fetchLatestGames } from './chesscomApi';
 const pgn = (id: string) => `[Event "${id}"]\n\n1. e4 e5 *`;
 const game = (id: string, end: number, tc = '600', rules = 'chess') => ({
   pgn: pgn(id),
+  url: `https://www.chess.com/game/live/${id}`,
   end_time: end,
   time_control: tc,
   rules,
@@ -72,6 +73,27 @@ describe('fetchLatestGames', () => {
       fetchImpl: fakeFetch([]),
     });
     expect(ids(text)).toEqual(['dec-rapid', 'dec-960']);
+  });
+
+  it('skips games already in the library and does not count them', async () => {
+    const text = await fetchLatestGames('me', {
+      count: 2,
+      speeds: [],
+      skipVariants: true,
+      known: new Set(['https://www.chess.com/game/live/dec-rapid']),
+      fetchImpl: fakeFetch([]),
+    });
+    expect(ids(text)).toEqual(['dec-blitz', 'nov-b']);
+    const all = new Set(Object.values(MONTHS).flatMap((m) => m.games.map((g) => g.url)));
+    await expect(
+      fetchLatestGames('me', {
+        count: 2,
+        speeds: [],
+        skipVariants: false,
+        known: all,
+        fetchImpl: fakeFetch([]),
+      }),
+    ).rejects.toEqual(new ChesscomError('all-known'));
   });
 
   it('says when the user does not exist', async () => {

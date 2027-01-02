@@ -246,6 +246,7 @@
   "wizard.error.not-found": "לא נמצא ב-Chess.com שחקן בשם הזה",
   "wizard.error.network": "אין חיבור ל-Chess.com. בדוק את הרשת ונסה שוב",
   "wizard.error.no-games": "לא נמצאו משחקים שמתאימים לבחירה",
+  "wizard.error.all-known": "כל המשחקים האלה כבר בספרייה",
   "wizard.haveFile": "יש לי קובץ PGN",
   "wizard.fileTitle": "ייבוא מקובץ",
   "settings.deleteAll": "מחק את כל הנתונים",

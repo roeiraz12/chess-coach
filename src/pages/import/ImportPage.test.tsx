@@ -122,11 +122,13 @@ describe('import many games (wizard)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'ייבא מ-Chess.com' }));
     await userEvent.click(await screen.findByRole('button', { name: 'ייבוא נוסף' }));
-    const [game] = await liveGames();
+    // Only one game in the file has a link: deleted, it is skipped already when fetching (4.10).
+    const game = (await liveGames()).find((g) => g.platformGameUrl);
     await db.games.update(game!.id, { deletedAt: '2026-12-20T00:00:00.000Z' });
     await userEvent.click(await screen.findByRole('button', { name: 'ייבא מ-Chess.com' }));
-    expect(await screen.findByText('נמחקו בעבר ולא הוחזרו: 1')).toBeInTheDocument();
+    expect(await screen.findByText(/סיכום/)).toHaveTextContent('2 משחקים');
     expect(await liveGames()).toHaveLength(2);
+    expect((await db.games.get(game!.id))?.deletedAt).toBeTruthy();
   });
 
   it('says when there is no such player, and keeps the saved name', async () => {

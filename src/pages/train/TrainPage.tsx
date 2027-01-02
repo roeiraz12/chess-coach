@@ -29,6 +29,7 @@ import {
 } from '../../services/training/daily';
 import { hintsFor } from '../../services/training/hints';
 import { REVIEW_RESULT, saveTraining } from '../../services/training/store';
+import { loadPractice, savePractice } from '../../services/profile/practice';
 import { makeSquare } from 'chessops/util';
 import { useExercise } from '../game/useExercise';
 import { exerciseExplanation, mistakeExercise, type MistakeExercise } from '../game/mistake';
@@ -43,18 +44,22 @@ const SKIP_GUARD_MS = 600;
  * Today's exercises as one session (spec 4.4, A4.3, lessons 24–25): "exercise N", one at a
  * time, with skip / next in the header and the same exercise as the game screen (A4.2).
  * The bottom navigation is the way to the main menu; the session waits on the home page.
+ * `practice`: the same screen for "practice this" from the profile (A6), its own session.
  */
-export function TrainPage() {
+export function TrainPage({ practice = false }: { practice?: boolean }) {
   const profile = useProfile();
   const limit = profile?.settings.dailyLimit ?? DEFAULT_DAILY_LIMIT;
   // undefined = still building; null = nothing for today.
-  const [session, setSession] = useState<TrainingSession | null | undefined>(undefined);
+  const [session, setSession] = useState<TrainingSession | null | undefined>(() =>
+    practice ? loadPractice() : undefined,
+  );
 
   const movedOn = useRef(-Infinity);
 
   useEffect(() => {
     if (!profile) return;
     let live = true;
+    if (practice) return;
     void startSession(limit).then((s) => live && setSession(s));
     return () => {
       live = false;
@@ -64,7 +69,8 @@ export function TrainPage() {
   }, [profile === undefined]);
 
   function update(next: TrainingSession) {
-    saveSession(next);
+    if (practice) savePractice(next);
+    else saveSession(next);
     setSession(next);
   }
 
@@ -80,7 +86,7 @@ export function TrainPage() {
         </Link>
       </section>
     );
-  if (session.finishedAt) return <SessionSummary session={session} />;
+  if (session.finishedAt) return <SessionSummary session={session} practice={practice} />;
 
   const itemId = session.itemIds[session.currentIndex]!;
   const last = session.currentIndex === session.itemIds.length - 1;
@@ -352,7 +358,7 @@ function ExerciseBoard({
 const SUMMARY_ORDER: ReviewResult[] = ['correct', 'hint', 'wrong', 'skipped'];
 
 /** The end of the session: how it went, and that the exercises come back (lesson 24). */
-function SessionSummary({ session }: { session: TrainingSession }) {
+function SessionSummary({ session, practice }: { session: TrainingSession; practice: boolean }) {
   const counts = SUMMARY_ORDER.map(
     (r) => [r, Object.values(session.results).filter((x) => x === r).length] as const,
   ).filter(([, n]) => n > 0);
@@ -368,8 +374,8 @@ function SessionSummary({ session }: { session: TrainingSession }) {
         ))}
       </ul>
       <p className={pageStyles.muted}>{t('train.comeBack')}</p>
-      <Link to="/" className={`${controls.primary} ${styles.end}`}>
-        {t('train.home')}
+      <Link to={practice ? '/profile' : '/'} className={`${controls.primary} ${styles.end}`}>
+        {practice ? t('train.toProfile') : t('train.home')}
       </Link>
     </section>
   );

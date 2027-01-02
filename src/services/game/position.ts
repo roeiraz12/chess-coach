@@ -92,3 +92,12 @@ export function playLine(
   }
   return nodes;
 }
+
+/** A move as SAN, from a FEN or a position key (a FEN without the counters); null if illegal. */
+export function sanOfUci(fenOrKey: string, uci: string): string | null {
+  const pos = positionOf(`${fenOrKey.split(' ').slice(0, 4).join(' ')} 0 1`);
+  const move = parseUci(uci);
+  if (!pos || !move) return null;
+  const normal = normalizeMove(pos, move);
+  return pos.isLegal(normal) ? makeSan(pos, normal) : null;
+}

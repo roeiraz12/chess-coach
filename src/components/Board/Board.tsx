@@ -139,10 +139,15 @@ export function Board(props: BoardProps) {
       shapes.push({ orig: squares(lastMove)[1], customSvg: { html } });
     }
     if (nextBadge && nextMove) {
-      // Top-right like the other badge; bottom-right if that one is on the same square.
+      // Top-right like the other badge. If that one is on the same square (4.14): bottom-right,
+      // in a ring of the color whose move it is, so each badge says whose move it grades.
       const to = squares(nextMove)[1];
       const shared = badge && lastMove && squares(lastMove)[1] === to;
-      const html = `<g transform="translate(58 ${shared ? 58 : 2}) scale(0.4)">${badgeSvg(nextBadge)}</g>`;
+      const ring = turnColor === 'white' ? ['#fff', '#222'] : ['#222', '#fff'];
+      const frame = shared
+        ? `<circle cx="50" cy="50" r="58" fill="${ring[0]}" stroke="${ring[1]}" stroke-width="4"/>`
+        : '';
+      const html = `<g transform="translate(58 ${shared ? 56 : 2}) scale(0.4)">${frame}${badgeSvg(nextBadge)}</g>`;
       shapes.push({ orig: to, customSvg: { html } });
     }
     for (const a of arrows.split(' ').filter(Boolean)) {

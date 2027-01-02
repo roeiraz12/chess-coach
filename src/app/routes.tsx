@@ -1,7 +1,6 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { AppShell } from './AppShell';
-import { StagePage } from '../pages/StagePage';
 import { MorePage } from '../pages/MorePage';
 import { SettingsPage } from '../pages/settings/SettingsPage';
 import { AboutPage } from '../pages/about/AboutPage';
@@ -11,6 +10,8 @@ import { ImportPage } from '../pages/import/ImportPage';
 import { ImportWizard } from '../pages/import/ImportWizard';
 import { AnalysisPage } from '../pages/AnalysisPage';
 import { HomePage } from '../pages/home/HomePage';
+import { ProfilePage } from '../pages/profile/ProfilePage';
+import { ProfileDetails } from '../pages/profile/ProfileDetails';
 
 // Lab pages load the board and engine code, so they are split out of the main bundle.
 const LabIndex = lazy(() => import('../lab/LabIndex'));
@@ -40,13 +41,15 @@ export function AppRoutes() {
       <Route element={<AppShell />}>
         <Route index element={<HomePage />} />
         <Route path="train" element={lazyPage(<TrainPage />)} />
+        <Route path="train/practice" element={lazyPage(<TrainPage practice />)} />
         <Route path="play" element={lazyPage(<PlayPage />)} />
         <Route path="library" element={<LibraryPage />} />
         <Route path="import" element={<ImportPage />} />
         <Route path="import/many" element={<ImportWizard />} />
         <Route path="game/:id" element={lazyPage(<GamePage />)} />
         <Route path="analysis" element={<AnalysisPage />} />
-        <Route path="profile" element={<StagePage title="nav.profile" stage="A6" />} />
+        <Route path="profile" element={<ProfilePage />} />
+        <Route path="profile/details" element={<ProfileDetails />} />
         <Route path="more" element={<MorePage />} />
         <Route path="more/settings" element={<SettingsPage />} />
         <Route path="more/about" element={<AboutPage />} />

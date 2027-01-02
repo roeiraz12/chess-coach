@@ -73,6 +73,10 @@ function SettingsForm({ profile }: { profile: LocalProfile }) {
     void saveProfile({ settings: { ...profile.settings, saveBotGames } });
   }
 
+  function setProfileIncludesBots(profileIncludesBots: boolean) {
+    void saveProfile({ settings: { ...profile.settings, profileIncludesBots } });
+  }
+
   function setLevel(analysisProfile: AnalysisProfile) {
     void saveProfile({ settings: { ...profile.settings, analysisProfile } });
   }
@@ -176,6 +180,23 @@ function SettingsForm({ profile }: { profile: LocalProfile }) {
               className={styles.choice}
               aria-pressed={(profile.settings.saveBotGames ?? true) === on}
               onClick={() => setSaveBotGames(on)}
+            >
+              {t(on ? 'settings.yes' : 'settings.no')}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className={controls.group}>
+        <legend className={controls.label}>{t('profile.settingBots')}</legend>
+        <div className={controls.row}>
+          {([true, false] as const).map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              className={styles.choice}
+              aria-pressed={(profile.settings.profileIncludesBots ?? false) === on}
+              onClick={() => setProfileIncludesBots(on)}
             >
               {t(on ? 'settings.yes' : 'settings.no')}
             </button>

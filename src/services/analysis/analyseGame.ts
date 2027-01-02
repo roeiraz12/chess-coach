@@ -32,6 +32,7 @@ import { findOpening, loadBook, type OpeningInfo } from '../openings/openings';
 import { uuidV5 } from '../pgn/hash';
 import { parseGames } from '../pgn/parse';
 import { mainline, type TreeNode } from '../pgn/tree';
+import { saveStats } from '../profile/stats';
 
 export interface Progress {
   done: number;
@@ -405,5 +406,6 @@ export async function analyseGame(options: AnalyseGameOptions): Promise<GameAnal
   analysis.status = 'complete';
   await save({ done: total, total, pass: 2 });
   await saveAccuracy(game, analysis, database);
+  await saveStats(analysis, game, database);
   return analysis;
 }

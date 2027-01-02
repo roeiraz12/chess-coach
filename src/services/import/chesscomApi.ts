@@ -21,7 +21,7 @@ const RETRY_MS = [500, 1500];
 
 const API = 'https://api.chess.com/pub/player';
 
-export type ChesscomErrorKind = 'not-found' | 'network' | 'no-games';
+export type ChesscomErrorKind = 'not-found' | 'network' | 'no-games' | 'all-known';
 
 export class ChesscomError extends Error {
   readonly kind: ChesscomErrorKind;
@@ -34,6 +34,7 @@ export class ChesscomError extends Error {
 
 interface ApiGame {
   pgn?: string;
+  url?: string;
   end_time: number;
   time_control: string;
   rules: string;
@@ -44,6 +45,11 @@ export interface FetchOptions {
   /** Empty = every time control. */
   speeds: Speed[];
   skipVariants: boolean;
+  /**
+   * Links of games already in the library (deleted ones too): they do not count toward `count`,
+   * so "the latest 50" brings 50 games the library does not have (owner's decision, 4.10).
+   */
+  known?: Set<string>;
   onProgress?: (found: number, count: number) => void;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
@@ -78,6 +84,9 @@ async function getOnce<T>(url: string, options: FetchOptions): Promise<T> {
   }
 }
 
+/** The game's link: from the API, or the PGN's [Link] header. */
+const linkOf = (g: ApiGame) => g.url ?? /\[Link "([^"]+)"\]/.exec(g.pgn ?? '')?.[1];
+
 /** The PGN of the user's latest `count` games that match, newest first, as one text. */
 export async function fetchLatestGames(username: string, options: FetchOptions): Promise<string> {
   const user = encodeURIComponent(username.trim().toLowerCase());
@@ -85,10 +94,18 @@ export async function fetchLatestGames(username: string, options: FetchOptions):
     `${API}/${user}/games/archives`,
     options,
   );
+  let skippedKnown = 0;
+  const known = (g: ApiGame) => {
+    const has = !!options.known?.has(linkOf(g) ?? '');
+    if (has) skippedKnown++;
+    return has;
+  };
   const wanted = (g: ApiGame) =>
     !!g.pgn &&
     (!options.skipVariants || g.rules === 'chess') &&
-    (options.speeds.length === 0 || options.speeds.includes(speedFromTimeControl(g.time_control)));
+    (options.speeds.length === 0 ||
+      options.speeds.includes(speedFromTimeControl(g.time_control))) &&
+    !known(g);
 
   const pgns: string[] = [];
   for (const url of [...archives].reverse().slice(0, MAX_MONTHS)) {
@@ -101,6 +118,6 @@ export async function fetchLatestGames(username: string, options: FetchOptions):
     options.onProgress?.(pgns.length, options.count);
     if (pgns.length >= options.count) break;
   }
-  if (pgns.length === 0) throw new ChesscomError('no-games');
+  if (pgns.length === 0) throw new ChesscomError(skippedKnown > 0 ? 'all-known' : 'no-games');
   return pgns.join('\n\n');
 }

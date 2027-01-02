@@ -10,6 +10,7 @@ import { parseGames } from '../pgn/parse';
 import { mainline } from '../pgn/tree';
 import { findOpening, loadBook, type Book } from '../openings/openings';
 import { deriveAnalysis, saveAccuracy, saveOpening } from './analyseGame';
+import { saveStats } from '../profile/stats';
 
 const isOld = (a: GameAnalysis) => (a.algorithmVersion ?? 0) < ALGORITHM_VERSION;
 
@@ -24,7 +25,8 @@ async function deriveGame(
   book: Book,
   database: ChessCoachDb,
 ): Promise<number> {
-  return database.transaction('rw', database.games, database.analyses, async () => {
+  const tables = [database.games, database.analyses, database.gameStats];
+  return database.transaction('rw', tables, async () => {
     const game = await database.games.get(gameId);
     const [parsed] = game ? parseGames(game.pgnOriginal) : [];
     if (!game || !parsed?.ok) return 0;
@@ -37,6 +39,7 @@ async function deriveGame(
       if (which(a) && a.positions.length <= line.length) {
         a = deriveAnalysis(a, line, game.userColor, opening.bookPlies, game.timeControl);
         await database.analyses.put(a);
+        await saveStats(a, game, database);
         done++;
       }
       if (a.status === 'complete') complete.push(a);

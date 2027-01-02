@@ -66,6 +66,8 @@ export interface UserSettings {
   dailyLimit?: 5 | 10 | 20;
   /** Finished games against the bot go to the library (A5). Missing in older records = yes. */
   saveBotGames?: boolean;
+  /** The player profile counts games against the bot too (A6). Missing = no. */
+  profileIncludesBots?: boolean;
 }
 
 export interface UserProfile extends SyncMeta {
@@ -271,6 +273,57 @@ export interface GameAnalysis extends SyncMeta {
   counts: { white: SideCounts; black: SideCounts };
   keyMomentPlies: number[];
   goodMomentPlies: number[];
+}
+
+/** The user's moves in one part of the game, or with / without time pressure (A6, 11.4.2). */
+export interface MoveTally {
+  moves: number;
+  /** Mistakes and blunders. */
+  mistakes: number;
+  /** Inaccuracies and worse. */
+  errors: number;
+}
+
+/**
+ * What the player profile (spec 11, A6) needs from one complete analysis, kept small so the
+ * profile reads hundreds of games quickly. Derived from the GameAnalysis without the engine,
+ * written when an analysis completes or is graded again. One per analysis (same id).
+ * Local to the device: built again from the analyses, so it is never synced or exported.
+ */
+export interface GameStats {
+  id: Id; // the GameAnalysis id
+  gameId: Id;
+  profile: AnalysisProfile;
+  engineBuild: EngineId['build'];
+  nnueNet: string;
+  algorithmVersion: number;
+  /** The analysis record this was derived from, by its updatedAt. */
+  analysisUpdatedAt: IsoDate;
+  userColor: Color;
+  accuracy?: number;
+  /**
+   * The user's moves that are not book, in positions neither won nor lost (11.3): so the
+   * opening and the endgame do not look good only because of book moves or decided positions.
+   */
+  phases: Record<GamePhase, MoveTally>;
+  /** Only with clock times (11.4.2); null without them. */
+  clock: { pressure: MoveTally; calm: MoveTally; spentMs: number; timedMoves: number } | null;
+  /** The user's opportunities (11.2), each counted once, at the move where it appeared. */
+  opportunities: (Opportunity & { ply: number })[];
+  /** Plies where the user's move left a piece hanging (11.4.1). */
+  hanging: number[];
+  /** The user's inaccuracies and worse that are not book (11.4.3). */
+  errors: {
+    ply: number;
+    positionKey: PositionKey;
+    playedUci: Uci;
+    classification: 'inaccuracy' | 'mistake' | 'blunder';
+  }[];
+  /** Opening principles broken (11.4.4); `costly`: the move was an inaccuracy or worse. */
+  principles: { ply: number; flag: OpeningPrincipleFlag; costly: boolean }[];
+  /** The first ply after which the user stood winning / lost (11.3); null if never. */
+  winningPly: number | null;
+  losingPly: number | null;
 }
 
 /** Cache of position facts by positionKey (6.4). */

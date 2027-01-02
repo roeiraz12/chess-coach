@@ -4,6 +4,7 @@ import type {
   Game,
   TrainingItem,
   GameAnalysis,
+  GameStats,
   ImportBatch,
   LocalProfile,
   UserSettings,
@@ -19,6 +20,9 @@ import type {
  *
  * Schema v3 (A4.2): trainingItems, one per position and wrong move (spec 4.4), with its results.
  *
+ * Schema v4 (A6): gameStats, a small summary of each complete analysis for the player profile.
+ * Filled from the existing analyses when the app opens (services/profile/stats.ts).
+ *
  * Changing the schema later: add a new `this.version(n)` below the last one;
  * never edit an old version, or existing users lose their data.
  */
@@ -29,6 +33,7 @@ export class ChessCoachDb extends Dexie {
   analyses!: EntityTable<GameAnalysis, 'id'>;
   jobs!: EntityTable<AnalysisJob, 'id'>;
   trainingItems!: EntityTable<TrainingItem, 'id'>;
+  gameStats!: EntityTable<GameStats, 'id'>;
 
   constructor(name = 'chess-coach') {
     super(name);
@@ -45,6 +50,9 @@ export class ChessCoachDb extends Dexie {
     });
     this.version(3).stores({
       trainingItems: 'id, positionKey, sourceGameId, srs.due',
+    });
+    this.version(4).stores({
+      gameStats: 'id, gameId',
     });
   }
 }

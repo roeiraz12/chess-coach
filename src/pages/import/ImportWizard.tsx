@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { getProfile, saveProfile } from '../../db/db';
+import { db, getProfile, saveProfile } from '../../db/db';
 import { useProfile } from '../../hooks/useProfile';
 import {
   ChesscomError,
@@ -167,6 +167,7 @@ function Wizard({ profile }: { profile: LocalProfile }) {
         count: settings.count,
         speeds: chosenSpeeds(settings),
         skipVariants: settings.skipVariants,
+        known: await knownLinks(),
         signal: controller.signal,
         onProgress: (found, count) => setStage({ kind: 'fetch', found, count }),
       });
@@ -499,4 +500,13 @@ function FileForm({
       </div>
     </div>
   );
+}
+
+/** Links of every game in the library, deleted ones too (4.10). */
+async function knownLinks(): Promise<Set<string>> {
+  const links = new Set<string>();
+  await db.games.each((g) => {
+    if (g.platformGameUrl) links.add(g.platformGameUrl);
+  });
+  return links;
 }

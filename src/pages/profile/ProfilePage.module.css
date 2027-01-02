@@ -1,0 +1,155 @@
+/* The player profile (A6): every page fits one phone screen (lesson 30). */
+.page {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.page h1 {
+  margin: 0;
+}
+
+.filters {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.segments {
+  display: flex;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.segments button {
+  flex: 1;
+  min-block-size: var(--touch-target);
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+}
+
+.segments button + button {
+  border-inline-start: 1px solid var(--color-border);
+}
+
+.segments button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.card {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  display: grid;
+  gap: var(--space-1);
+}
+
+.line {
+  margin: 0;
+}
+
+.small {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--color-text-muted);
+}
+
+.link {
+  color: var(--color-primary);
+  font-weight: 600;
+  /* A link inside a line of text: tall enough to tap. */
+  display: inline-block;
+  padding-block: var(--space-2);
+}
+
+.warning {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: #fdf0d2;
+  color: #6b4a0c;
+  font-size: 0.9375rem;
+}
+
+.themes {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.theme {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+}
+
+.theme + .theme {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.themeText {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+
+.themeText strong {
+  font-size: 1.125rem;
+}
+
+.practice {
+  flex: none;
+  padding-inline: var(--space-3);
+}
+
+.trend-improving {
+  color: #2e7d4f;
+  font-size: 0.9375rem;
+}
+
+.trend-worse {
+  color: #b3461b;
+  font-size: 0.9375rem;
+}
+
+.trend-stable,
+.trend-no-data {
+  color: var(--color-text-muted);
+  font-size: 0.9375rem;
+}
+
+.rec {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.recText {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+
+.rec > a,
+.rec > button {
+  flex: none;
+}
+
+.recTitle {
+  margin: 0;
+  font-size: 1.125rem;
+}

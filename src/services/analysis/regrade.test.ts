@@ -109,7 +109,7 @@ describe('regradeOld', () => {
         engine: engine(200 * (i + 1)),
         database,
       });
-      await database.analyses.update(a.id, { updatedAt: `2027-01-0${i + 1}T00:00:00.000Z` });
+      await database.analyses.update(a.id, { updatedAt: `2099-01-0${i + 1}T00:00:00.000Z` });
     }
     const last = (await database.games.get('g'))!.accuracy!;
     const all = await database.analyses.toArray();

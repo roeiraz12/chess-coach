@@ -123,3 +123,26 @@ export const OPPORTUNITY = {
  * the saved lines is checked by the engine with `tryNodes`.
  */
 export const TRAINING = { acceptDrop: 5, tryNodes: 150_000 } as const;
+
+/**
+ * Player profile (spec 11, A6; defaults from the spec's open-decisions table, accepted by the
+ * owner). `minGames`: fewer analysed games → a small-sample warning and no conclusions.
+ * A theme is a strength or weakness only with `minOpportunities` of its own, and when its rate is
+ * `markGap` points above or below the user's overall rate of the same kind (attack / defense).
+ * Trend: the last `trendWindow` opportunities of a theme against the ones before (lesson 28),
+ * "improving" / "worse" past `trendChange` points. Winning / lost: the user's win% past these
+ * (the missed-win line of the grades, and the difficult position of the good moments).
+ */
+export const PROFILE = {
+  minGames: 10,
+  minOpportunities: 8,
+  markGap: 15,
+  trendWindow: 8,
+  trendChange: 15,
+  winningPct: 80,
+  losingPct: 20,
+  top: 3,
+  practiceSize: 5,
+  /** Home: the last 10 games' average accuracy against the 10 before, in points. */
+  accuracyChange: 3,
+} as const;

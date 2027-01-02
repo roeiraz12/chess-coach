@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { handOverFile } from '../../services/files/handOver';
 import { regradeOld } from '../../services/analysis/regrade';
+import { fillStats } from '../../services/profile/stats';
 import {
   exportTransfer,
   loadTransfer,
@@ -65,6 +66,7 @@ export function TransferPage() {
       // A file from an older app has older grades. The load itself is done: if this fails, it
       // runs again at the next start.
       await regradeOld().catch(() => undefined);
+      await fillStats().catch(() => undefined);
       setState({ kind: 'loaded', result });
     } catch (e) {
       setState({ kind: 'error', text: errorText(e, 'load') });

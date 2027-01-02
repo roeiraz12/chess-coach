@@ -245,6 +245,7 @@ describe('the user color becomes known after the analysis', () => {
       id: 'a1',
       gameId,
       profile: 'balanced',
+      engine: { name: 'stockfish', version: '19.0.1', build: 'lite-single', nnueNet: 'n' },
       status: 'complete',
       nodesPerPosition: 200000,
       algorithmVersion: ALGORITHM_VERSION,

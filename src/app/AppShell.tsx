@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { queueRunner } from '../services/analysis/queue';
 import { regradeOld } from '../services/analysis/regrade';
+import { fillStats } from '../services/profile/stats';
 import { reloadOnReset } from '../services/storage/clearAll';
 import { BottomNav } from './BottomNav';
 import { ErrorBoundary } from '../components/ErrorBoundary/ErrorBoundary';
@@ -17,7 +18,11 @@ export function AppShell() {
     queueRunner().start();
     // Analyses from before the current grading rules (or from another device) are graded again.
     // After an error they stay old, and the next start tries again.
-    regradeOld().catch((e: unknown) => console.warn('grading again failed', e));
+    // Then the profile's summaries for analyses that have none (from before A6, or a transfer).
+    regradeOld()
+      .catch((e: unknown) => console.warn('grading again failed', e))
+      .then(() => fillStats())
+      .catch((e: unknown) => console.warn('profile summaries failed', e));
   }, []);
   // "Delete all data" in another window: start again from the empty database.
   useEffect(() => reloadOnReset(), []);

@@ -66,6 +66,8 @@ export interface UserSettings {
   dailyLimit?: 5 | 10 | 20;
   /** Finished games against the bot go to the library (A5). Missing in older records = yes. */
   saveBotGames?: boolean;
+  /** The player profile counts games against the bot too (A6). Missing = no. */
+  profileIncludesBots?: boolean;
 }
 
 export interface UserProfile extends SyncMeta {

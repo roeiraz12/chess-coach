@@ -538,5 +538,16 @@
   "profile.accuracyChart": "{n} משחקים · ממוצע {avg} · אחרון {last}",
   "profile.conversion": "עמדות מנצחות: ניצחת ב-{n} מתוך {of}",
   "profile.defense": "עמדות קשות: הצלת {n} מתוך {of}",
-  "profile.openings": "פתיחות (ניצחון-תיקו-הפסד)"
+  "profile.openings": "פתיחות (ניצחון-תיקו-הפסד)",
+  "home.accuracy": "דיוק אחרון ומגמה",
+  "home.lastGame": "במשחק מ-{date}",
+  "home.average": "ממוצע ב-{n} האחרונים: {avg}",
+  "home.trend.up": "↑ משתפר",
+  "home.trend.down": "↓ יורד",
+  "home.trend.same": "יציב",
+  "home.basedOn": "מבוסס על {n} משחקים מנותחים, מהם {month} מהחודש האחרון",
+  "home.highlights": "חוזקה וחולשה",
+  "home.recent": "משחקים אחרונים",
+  "home.allGames": "לכל המשחקים",
+  "home.gameAccuracy": "דיוק"
 }

@@ -143,4 +143,6 @@ export const PROFILE = {
   losingPct: 20,
   top: 3,
   practiceSize: 5,
+  /** Home: the last 10 games' average accuracy against the 10 before, in points. */
+  accuracyChange: 3,
 } as const;

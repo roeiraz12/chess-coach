@@ -1,7 +1,6 @@
 .card {
   display: grid;
   gap: var(--space-2);
-  margin-block-end: var(--space-4);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius);
   background: #f6ead2;
@@ -17,4 +16,120 @@
 .line {
   margin: 0;
   font-size: var(--font-size-body);
+}
+
+.page {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.header h1 {
+  margin: 0;
+}
+
+.import {
+  flex: none;
+}
+
+.accuracyRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.big {
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--color-text);
+}
+
+.caption {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--color-text-muted);
+}
+
+.highlight {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--touch-target);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.highlightText {
+  flex: 1;
+}
+
+.strong,
+.weak {
+  flex: none;
+  padding: 0 var(--space-2);
+  border: 1.5px solid;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  background: var(--color-surface);
+}
+
+.strong {
+  color: #2e7d4f;
+}
+
+.weak {
+  color: #b3461b;
+}
+
+.recent {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.recentHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--touch-target);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.games {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.games li + li {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.game {
+  display: grid;
+  gap: 2px;
+  min-block-size: var(--touch-target);
+  padding: var(--space-2) var(--space-4);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.gameMeta {
+  font-size: 0.9375rem;
+  color: var(--color-text-muted);
 }
